@@ -1,0 +1,23 @@
+import { MessageCircle } from 'lucide-react';
+import { useSiteConfig } from '../../context/useSiteConfig';
+
+export function FloatingWhatsApp() {
+  const { config } = useSiteConfig();
+  const url = `https://wa.me/${config.contact.whatsappNumber}?text=${encodeURIComponent(
+    config.contact.whatsappPrefill,
+  )}`;
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Chat with Rudra Gym on WhatsApp"
+      className="btn-press fixed right-4 bottom-4 z-40 inline-flex min-h-12 items-center gap-2.5 rounded-full bg-[#25D366] px-4 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-black/40 hover:bg-[#20bd5a] sm:right-6 sm:bottom-6"
+      style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
+    >
+      <MessageCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <span className="hidden sm:inline">WhatsApp Coach</span>
+    </a>
+  );
+}

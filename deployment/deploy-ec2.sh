@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# =============================================================================
+# Rudra Gym — One-Command AWS EC2 Ubuntu Setup & Deploy Script
+# Usage:
+#   HTTP (EC2 Public IP):   sudo bash deployment/deploy-ec2.sh
+#   HTTPS (Custom Domain):  sudo bash deployment/deploy-ec2.sh --domain yourdomain.com --email admin@yourdomain.com
+# =============================================================================
+
+APP_DIR="/var/www/rudra-gym"
+DOMAIN=""
+CERT_EMAIL=""
+DB_NAME="rudra_gym"
+DB_USER="rudra_user"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --domain) DOMAIN="${2:-}"; shift 2 ;;
+    --email) CERT_EMAIL="${2:-}"; shift 2 ;;
+    *) echo "Unknown argument: $1"; exit 1 ;;
+  esac
+done
+
+echo "==> [1/8] Updating system packages & installing Node.js 22, PostgreSQL, Nginx, Certbot..."
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y curl ca-certificates gnupg git unzip nginx postgresql postgresql-contrib certbot python3-certbot-nginx ufw
+
+if ! command -v node >/dev/null 2>&1 || [[ "$(node -v | cut -d. -f1 | tr -d v)" -lt 20 ]]; then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  apt-get install -y nodejs
+fi
+
+if ! command -v pm2 >/dev/null 2>&1; then
+  npm install -g pm2
+fi
+
+echo "==> [2/8] Configuring PostgreSQL database (${DB_NAME})..."
+systemctl enable --now postgresql
+
+if [[ ! -f "${APP_DIR}/backend/.env" ]]; then
+  DB_PASS="$(openssl rand -hex 20)"
+  JWT_SECRET="$(openssl rand -hex 32)"
+  MED_KEY="$(openssl rand -hex 32)"
+  ADMIN_PASS="$(openssl rand -base64 16 | tr -d '=/+')"
+
+  su - postgres -c "psql -v ON_ERROR_STOP=1" <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${DB_USER}') THEN
+    CREATE ROLE ${DB_USER} WITH LOGIN PASSWORD '${DB_PASS}';
+  ELSE
+    ALTER ROLE ${DB_USER} WITH PASSWORD '${DB_PASS}';
+  END IF;
+END
+\$\$;
+SQL
+
+  if ! su - postgres -c "psql -tAc \"SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'\"" | grep -q 1; then
+    su - postgres -c "createdb -O ${DB_USER} ${DB_NAME}"
+  fi
+
+  PUBLIC_IP="$(curl -s --max-time 4 http://169.254.169.254/latest/meta-data/public-ipv4 || curl -s --max-time 4 https://checkip.amazonaws.com || echo "localhost")"
+  if [[ -n "${DOMAIN}" ]]; then
+    FRONTEND_ORIGIN="https://${DOMAIN},https://www.${DOMAIN}"
+    BACKEND_ORIGIN="https://${DOMAIN}"
+    COOKIE_SEC="true"
+  else
+    FRONTEND_ORIGIN="http://${PUBLIC_IP}"
+    BACKEND_ORIGIN="http://${PUBLIC_IP}"
+    COOKIE_SEC="false"
+  fi
+
+  cat > "${APP_DIR}/backend/.env" <<EOF
+NODE_ENV=production
+PORT=4000
+FRONTEND_URL=${FRONTEND_ORIGIN}
+BACKEND_URL=${BACKEND_ORIGIN}
+DATABASE_URL="postgresql://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}?schema=public"
+JWT_SECRET="${JWT_SECRET}"
+JWT_EXPIRES_IN="7d"
+COOKIE_SECURE=${COOKIE_SEC}
+MEDICAL_ENCRYPTION_KEY="${MED_KEY}"
+SEED_SUPER_ADMIN_EMAIL="${CERT_EMAIL:-admin@rudragym.local}"
+SEED_SUPER_ADMIN_PHONE="9384722040"
+SEED_SUPER_ADMIN_PASSWORD="${ADMIN_PASS}"
+SEED_SUPER_ADMIN_NAME="Coach Ajay"
+RAZORPAY_KEY_ID=""
+RAZORPAY_KEY_SECRET=""
+RAZORPAY_WEBHOOK_SECRET=""
+AWS_REGION="ap-south-1"
+AWS_ACCESS_KEY_ID=""
+AWS_SECRET_ACCESS_KEY=""
+AWS_S3_BUCKET=""
+AWS_S3_PUBLIC_BASE_URL=""
+SES_FROM_EMAIL="no-reply@${DOMAIN:-rudragym.local}"
+SES_FROM_NAME="Rudra Gym"
+SES_ENABLED=false
+ENABLE_CRON_JOBS=true
+EOF
+  chmod 600 "${APP_DIR}/backend/.env"
+
+  echo "================================================================="
+  echo " Generated initial backend/.env (SAVE THESE SUPER ADMIN CREDENTIALS):"
+  echo "   Email:    ${CERT_EMAIL:-admin@rudragym.local}"
+  echo "   Password: ${ADMIN_PASS}"
+  echo "   File:     ${APP_DIR}/backend/.env"
+  echo "================================================================="
+else
+  echo "    Existing ${APP_DIR}/backend/.env detected — keeping it unchanged."
+fi
+
+echo "==> [3/8] Preparing frontend/.env..."
+if [[ ! -f "${APP_DIR}/frontend/.env" ]]; then
+  cat > "${APP_DIR}/frontend/.env" <<EOF
+VITE_API_BASE_URL=/api
+VITE_RAZORPAY_KEY_ID=
+EOF
+fi
+
+echo "==> [4/8] Installing backend dependencies, migrating DB, seeding & building..."
+cd "${APP_DIR}/backend"
+if [[ -f package-lock.json ]]; then
+  npm ci
+else
+  npm install
+fi
+npx prisma generate
+if [[ -d prisma/migrations && "$(ls -A prisma/migrations 2>/dev/null)" ]]; then
+  npx prisma migrate deploy
+else
+  npx prisma db push --accept-data-loss
+fi
+npm run seed
+npm run build
+
+echo "==> [5/8] Installing frontend dependencies & building production bundle..."
+cd "${APP_DIR}/frontend"
+if [[ -f package-lock.json ]]; then
+  npm ci
+else
+  npm install
+fi
+npm run build
+
+echo "==> [6/8] Starting backend API with PM2..."
+mkdir -p "${APP_DIR}/backend/uploads"
+pm2 startOrReload "${APP_DIR}/deployment/ecosystem.config.cjs" --update-env
+pm2 save
+env PATH=$PATH:/usr/bin pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
+
+echo "==> [7/8] Configuring Nginx reverse proxy & firewall..."
+rm -f /etc/nginx/sites-enabled/default
+if [[ -n "${DOMAIN}" ]]; then
+  cp "${APP_DIR}/deployment/nginx-rudra-gym-http.conf" /etc/nginx/sites-available/rudra-gym
+  sed -i "s/server_name _;/server_name ${DOMAIN} www.${DOMAIN};/" /etc/nginx/sites-available/rudra-gym
+  ln -sf /etc/nginx/sites-available/rudra-gym /etc/nginx/sites-enabled/rudra-gym
+  nginx -t && systemctl reload nginx
+
+  if [[ -n "${CERT_EMAIL}" ]]; then
+    certbot --nginx -d "${DOMAIN}" -d "www.${DOMAIN}" --non-interactive --agree-tos -m "${CERT_EMAIL}" --redirect
+  else
+    certbot --nginx -d "${DOMAIN}" -d "www.${DOMAIN}" --non-interactive --agree-tos --register-unsafely-without-email --redirect
+  fi
+else
+  cp "${APP_DIR}/deployment/nginx-rudra-gym-http.conf" /etc/nginx/sites-available/rudra-gym
+  ln -sf /etc/nginx/sites-available/rudra-gym /etc/nginx/sites-enabled/rudra-gym
+  nginx -t && systemctl reload nginx
+fi
+
+ufw allow OpenSSH >/dev/null 2>&1 || true
+ufw allow 'Nginx Full' >/dev/null 2>&1 || true
+ufw --force enable >/dev/null 2>&1 || true
+
+echo "==> [8/8] Setting up daily PostgreSQL backup cron & verifying health..."
+chmod +x "${APP_DIR}/deployment/backup-db.sh"
+CRON_LINE="0 2 * * * . ${APP_DIR}/backend/.env && ${APP_DIR}/deployment/backup-db.sh >> /var/log/rudra-gym-backup.log 2>&1"
+(crontab -l 2>/dev/null | grep -v "backup-db.sh" || true; echo "${CRON_LINE}") | crontab -
+
+sleep 2
+curl -sf http://127.0.0.1:4000/api/health
+echo ""
+echo "================================================================="
+echo " Rudra Gym deployment complete!"
+if [[ -n "${DOMAIN}" ]]; then
+  echo " Visit: https://${DOMAIN}"
+else
+  PUBLIC_IP="$(curl -s --max-time 4 http://169.254.169.254/latest/meta-data/public-ipv4 || echo "<YOUR_EC2_IP>")"
+  echo " Visit: http://${PUBLIC_IP}"
+fi
+echo " Next: Edit ${APP_DIR}/backend/.env for Razorpay, AWS S3 & SES keys,"
+echo "       then run: pm2 restart rudra-gym-api --update-env"
+echo "================================================================="

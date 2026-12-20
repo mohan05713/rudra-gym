@@ -1,0 +1,366 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  MANAGER
+  TRAINER
+  MEMBER
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  CREATED
+  VERIFIED
+  FAILED
+  REFUNDED
+}
+
+enum ExpenseCategory {
+  ELECTRICITY
+  SALARIES
+  EQUIPMENT
+  REPAIRS
+  MAINTENANCE
+  RENT
+  OTHER
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  BOTH
+}
+
+enum WebsiteConfigStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model User {
+  id              String    @id @default(cuid())
+  role            Role      @default(MEMBER)
+  fullName        String
+  email           String    @unique
+  phone           String    @unique
+  dateOfBirth     DateTime?
+  address         String?
+  profileImageUrl String?
+  passwordHash    String
+  isActive        Boolean   @default(true)
+  resetTokenHash  String?
+  resetTokenExp   DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  bodyMetrics      BodyMetric[]
+  medicalRecord    MedicalRecord?
+  medicalLogsTaken MedicalAccessLog[]       @relation("MedicalAccessActor")
+  medicalLogsAbout MedicalAccessLog[]       @relation("MedicalAccessSubject")
+  subscriptions    MembershipSubscription[]
+  payments         Payment[]
+  attendances      Attendance[]             @relation("MemberAttendance")
+  markedAttendances Attendance[]            @relation("AttendanceMarker")
+  reviews          Review[]                 @relation("MemberReview")
+  approvedReviews  Review[]                 @relation("ReviewModerator")
+  notifications    Notification[]
+  expensesRecorded Expense[]
+  rentSettings     MonthlyRentSetting[]
+  auditLogs        AuditLog[]
+  configUpdates    WebsiteConfig[]
+  configVersions   WebsiteConfigVersion[]
+  trainerProfile   TrainerProfile?
+}
+
+model BodyMetric {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  heightCm        Float
+  weightKg        Float
+  bmi             Float
+  bmiCategory     String
+  bodyFatEstimate Float?
+  notes           String?
+  recordedAt      DateTime @default(now())
+
+  @@index([userId, recordedAt])
+}
+
+model MedicalRecord {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // All sensitive text fields are encrypted at rest with AES-256-GCM
+  conditionsEnc     String?
+  injuriesEnc       String?
+  medicationsEnc    String?
+  allergiesEnc      String?
+  limitationsEnc    String?
+  restrictionsEnc   String?
+  emergencyNameEnc  String?
+  emergencyPhoneEnc String?
+  notesEnc          String?
+  consentAccepted   Boolean   @default(false)
+  consentAt         DateTime?
+  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime  @default(now())
+}
+
+model MedicalAccessLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  actor     User     @relation("MedicalAccessActor", fields: [actorId], references: [id], onDelete: Cascade)
+  actorRole Role
+  subjectId String
+  subject   User     @relation("MedicalAccessSubject", fields: [subjectId], references: [id], onDelete: Cascade)
+  action    String
+  reason    String
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([subjectId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model MembershipPlan {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  durationMonths Int
+  label          String
+  tagline        String
+  priceInr       Int
+  popular        Boolean  @default(false)
+  features       Json
+  active         Boolean  @default(true)
+  displayOrder   Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  subscriptions MembershipSubscription[]
+  payments      Payment[]
+}
+
+model MembershipSubscription {
+  id         String           @id @default(cuid())
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId     String
+  plan       MembershipPlan   @relation(fields: [planId], references: [id])
+  status     MembershipStatus @default(PENDING)
+  startDate  DateTime
+  expiryDate DateTime
+  source     String           @default("ONLINE")
+  reminded7d Boolean          @default(false)
+  reminded1d Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  payments Payment[]
+
+  @@index([userId, status, expiryDate])
+}
+
+model Payment {
+  id                String                  @id @default(cuid())
+  userId            String
+  user              User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId            String
+  plan              MembershipPlan          @relation(fields: [planId], references: [id])
+  subscriptionId    String?
+  subscription      MembershipSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  amountInr         Int
+  currency          String                  @default("INR")
+  razorpayOrderId   String?                 @unique
+  razorpayPaymentId String?                 @unique
+  razorpaySignature String?
+  status            PaymentStatus           @default(CREATED)
+  verifiedByServer  Boolean                 @default(false)
+  paymentMethod     String                  @default("RAZORPAY")
+  receiptNumber     String                  @unique
+  paidAt            DateTime?
+  notes             String?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  @@index([userId, status, paidAt])
+  @@index([status, paidAt])
+}
+
+model Attendance {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation("MemberAttendance", fields: [userId], references: [id], onDelete: Cascade)
+  dateKey     String
+  checkInTime DateTime @default(now())
+  markedById  String?
+  markedBy    User?    @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: SetNull)
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, dateKey])
+  @@index([dateKey])
+}
+
+model TrainerProfile {
+  id           String   @id @default(cuid())
+  userId       String?  @unique
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name         String
+  role         String
+  specialty    String
+  bio          String
+  imageUrl     String
+  isHeadCoach  Boolean  @default(false)
+  active       Boolean  @default(true)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model CoachAchievement {
+  id              String   @id @default(cuid())
+  title           String
+  competitionName String
+  category        String
+  awardOrMedal    String
+  eventDate       DateTime
+  description     String
+  photoUrl        String?
+  certificateUrl  String?
+  published       Boolean  @default(false)
+  displayOrder    Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([published, displayOrder])
+}
+
+model Review {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation("MemberReview", fields: [userId], references: [id], onDelete: Cascade)
+  rating         Int
+  comment        String
+  approved       Boolean   @default(false)
+  approvedById   String?
+  approvedBy     User?     @relation("ReviewModerator", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([approved, createdAt])
+}
+
+model Expense {
+  id           String          @id @default(cuid())
+  category     ExpenseCategory
+  title        String
+  amountInr    Int
+  expenseDate  DateTime
+  monthKey     String
+  notes        String?
+  recordedById String?
+  recordedBy   User?           @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([monthKey, category])
+}
+
+model MonthlyRentSetting {
+  id            String   @id @default(cuid())
+  amountInr     Int
+  // Format: YYYY-MM. Applies from this month onward until a newer effectiveFrom exists.
+  effectiveFrom String   @unique
+  notes         String?
+  createdById   String?
+  createdBy     User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model EmailTemplate {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  name        String
+  subject     String
+  htmlBody    String
+  textBody    String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+model Notification {
+  id         String              @id @default(cuid())
+  userId     String?
+  user       User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String
+  message    String
+  type       String              @default("INFO")
+  channel    NotificationChannel @default(IN_APP)
+  isRead     Boolean             @default(false)
+  readAt     DateTime?
+  sentViaSes Boolean             @default(false)
+  createdAt  DateTime            @default(now())
+
+  @@index([userId, isRead, createdAt])
+}
+
+model WebsiteConfig {
+  id          String              @id
+  status      WebsiteConfigStatus
+  configJson  Json
+  updatedById String?
+  updatedBy   User?               @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  publishedAt DateTime?
+  updatedAt   DateTime            @updatedAt
+}
+
+model WebsiteConfigVersion {
+  id            String   @id @default(cuid())
+  versionNumber Int      @unique
+  configJson    Json
+  note          String?
+  createdById   String?
+  createdBy     User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorRole  Role?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
+
+model ContactInquiry {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String
+  email     String?
+  message   String
+  status    String   @default("NEW")
+  createdAt DateTime @default(now())
+}
