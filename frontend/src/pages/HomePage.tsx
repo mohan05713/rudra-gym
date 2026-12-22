@@ -9,13 +9,24 @@ import {
   Star,
   Trophy,
 } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useSiteConfig } from '../context/useSiteConfig';
-import type { HomeSectionId } from '../types/site';
+import type { HomeSectionId, LineTextStyle } from '../types/site';
+
+function toCss(style?: LineTextStyle): CSSProperties | undefined {
+  if (!style) return undefined;
+  const css: CSSProperties = {};
+  if (style.color) css.color = style.color;
+  if (style.fontFamily) css.fontFamily = style.fontFamily;
+  if (style.fontSizePx) css.fontSize = `${style.fontSizePx}px`;
+  return Object.keys(css).length > 0 ? css : undefined;
+}
 
 export function HomePage() {
   const { config } = useSiteConfig();
   const copy = config.homeCopy;
+  const ls = config.lineStyles ?? {};
 
   const orderedSections = [...config.homeSections]
     .filter((section) => section.enabled)
@@ -59,22 +70,35 @@ export function HomePage() {
 
             <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
               <div className="max-w-2xl space-y-6">
-                <p className="animate-enter inline-flex items-center gap-2 rounded-full border border-[var(--color-primary)]/50 bg-[var(--color-primary)]/15 px-3.5 py-1.5 text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase">
+                <p
+                  style={toCss(ls.heroEyebrow)}
+                  className="animate-enter inline-flex items-center gap-2 rounded-full border border-[var(--color-primary)]/50 bg-[var(--color-primary)]/15 px-3.5 py-1.5 text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase"
+                >
                   <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{config.hero.eyebrow}</span>
                 </p>
 
-                <h1 className="animate-enter font-display text-5xl font-extrabold tracking-tight text-[var(--color-text)] uppercase sm:text-6xl lg:text-7xl">
+                <h1
+                  style={toCss(ls.heroHeadline)}
+                  className="animate-enter font-display text-5xl font-extrabold tracking-tight text-[var(--color-text)] uppercase sm:text-6xl lg:text-7xl"
+                >
                   {config.hero.headline}
                 </h1>
 
-                <p className="animate-enter max-w-xl text-base text-[var(--color-muted)] sm:text-lg">
+                <p
+                  style={toCss(ls.heroSubheadline)}
+                  className="animate-enter max-w-xl text-base text-[var(--color-muted)] sm:text-lg"
+                >
                   {config.hero.subheadline}
                 </p>
 
                 <div className="animate-enter flex flex-wrap items-center gap-3 pt-1">
                   <Link
                     to={config.hero.primaryCtaPath}
+                    style={{
+                      ...(ls.heroPrimaryBtnBg ? { backgroundColor: ls.heroPrimaryBtnBg } : {}),
+                      ...(ls.heroPrimaryBtnText ? { color: ls.heroPrimaryBtnText } : {}),
+                    }}
                     className="btn-press inline-flex min-h-12 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-6 py-3 text-base font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
                   >
                     <span>{config.hero.primaryCtaLabel}</span>
@@ -82,6 +106,10 @@ export function HomePage() {
                   </Link>
                   <Link
                     to={config.hero.secondaryCtaPath}
+                    style={{
+                      ...(ls.heroSecondaryBtnBg ? { backgroundColor: ls.heroSecondaryBtnBg } : {}),
+                      ...(ls.heroSecondaryBtnText ? { color: ls.heroSecondaryBtnText } : {}),
+                    }}
                     className="btn-press inline-flex min-h-12 items-center gap-2 rounded-xl border border-[var(--color-border)] bg-white/5 px-6 py-3 text-base font-semibold text-[var(--color-text)] backdrop-blur-xs hover:bg-white/10"
                   >
                     <span>{config.hero.secondaryCtaLabel}</span>
@@ -113,10 +141,16 @@ export function HomePage() {
           <section key="highlights" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
               <div>
-                <p className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase">
+                <p
+                  style={toCss(ls.highlightsEyebrow)}
+                  className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase"
+                >
                   {copy.highlightsEyebrow}
                 </p>
-                <h2 className="font-display mt-2 text-3xl font-bold uppercase sm:text-4xl">
+                <h2
+                  style={toCss(ls.highlightsHeadline)}
+                  className="font-display mt-2 text-3xl font-bold uppercase sm:text-4xl"
+                >
                   {copy.highlightsHeadline}
                 </h2>
               </div>
@@ -161,13 +195,22 @@ export function HomePage() {
             <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
               <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
                 <div>
-                  <p className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase">
+                  <p
+                    style={toCss(ls.plansEyebrow)}
+                    className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase"
+                  >
                     {copy.plansEyebrow}
                   </p>
-                  <h2 className="font-display mt-2 text-3xl font-bold uppercase sm:text-4xl">
+                  <h2
+                    style={toCss(ls.plansHeadline)}
+                    className="font-display mt-2 text-3xl font-bold uppercase sm:text-4xl"
+                  >
                     {copy.plansHeadline}
                   </h2>
-                  <p className="mt-2 max-w-2xl text-sm text-[var(--color-muted)]">
+                  <p
+                    style={toCss(ls.plansSubheadline)}
+                    className="mt-2 max-w-2xl text-sm text-[var(--color-muted)]"
+                  >
                     {copy.plansSubheadline}
                   </p>
                 </div>
@@ -256,10 +299,16 @@ export function HomePage() {
                 </div>
               </div>
               <div className="space-y-4 lg:col-span-7">
-                <p className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase">
+                <p
+                  style={toCss(ls.coachEyebrow)}
+                  className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase"
+                >
                   {copy.coachEyebrow}
                 </p>
-                <h2 className="font-display text-3xl font-bold uppercase sm:text-4xl">
+                <h2
+                  style={toCss(ls.coachHeadline)}
+                  className="font-display text-3xl font-bold uppercase sm:text-4xl"
+                >
                   {copy.coachHeadlinePrefix} {headCoach.name}
                 </h2>
                 <p className="text-sm font-medium text-[var(--color-accent)]">
@@ -297,10 +346,16 @@ export function HomePage() {
             <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
-                  <p className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase">
+                  <p
+                    style={toCss(ls.achievementsEyebrow)}
+                    className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase"
+                  >
                     {copy.achievementsEyebrow}
                   </p>
-                  <h2 className="font-display mt-2 text-3xl font-bold uppercase sm:text-4xl">
+                  <h2
+                    style={toCss(ls.achievementsHeadline)}
+                    className="font-display mt-2 text-3xl font-bold uppercase sm:text-4xl"
+                  >
                     {copy.achievementsHeadline}
                   </h2>
                 </div>
@@ -366,10 +421,16 @@ export function HomePage() {
           <section key="reviewsPreview" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <p className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase">
+                <p
+                  style={toCss(ls.reviewsEyebrow)}
+                  className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase"
+                >
                   {copy.reviewsEyebrow}
                 </p>
-                <h2 className="font-display mt-2 text-3xl font-bold uppercase sm:text-4xl">
+                <h2
+                  style={toCss(ls.reviewsHeadline)}
+                  className="font-display mt-2 text-3xl font-bold uppercase sm:text-4xl"
+                >
                   {copy.reviewsHeadline}
                 </h2>
               </div>
@@ -429,13 +490,22 @@ export function HomePage() {
             <div className="rounded-3xl border border-[var(--color-primary)]/40 bg-gradient-to-br from-[var(--color-surface-elevated)] to-[var(--color-surface)] p-8 sm:p-12">
               <div className="grid items-center gap-6 lg:grid-cols-12">
                 <div className="space-y-3 lg:col-span-8">
-                  <p className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase">
+                  <p
+                    style={toCss(ls.ctaEyebrow)}
+                    className="text-xs font-semibold tracking-widest text-[var(--color-secondary)] uppercase"
+                  >
                     {copy.ctaEyebrow}
                   </p>
-                  <h2 className="font-display text-3xl font-bold uppercase sm:text-4xl">
+                  <h2
+                    style={toCss(ls.ctaHeadline)}
+                    className="font-display text-3xl font-bold uppercase sm:text-4xl"
+                  >
                     {copy.ctaHeadline}
                   </h2>
-                  <p className="text-sm text-[var(--color-muted)] sm:text-base">
+                  <p
+                    style={toCss(ls.ctaSubtext)}
+                    className="text-sm text-[var(--color-muted)] sm:text-base"
+                  >
                     {copy.ctaSubtext || config.contact.address}
                   </p>
                 </div>

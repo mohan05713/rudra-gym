@@ -94,6 +94,36 @@ export interface HomeSectionConfig {
   order: number;
 }
 
+export interface LineTextStyle {
+  color?: string;
+  fontFamily?: string;
+  fontSizePx?: number;
+}
+
+export interface HomeLineStyles {
+  heroEyebrow?: LineTextStyle;
+  heroHeadline?: LineTextStyle;
+  heroSubheadline?: LineTextStyle;
+  heroPrimaryBtnBg?: string;
+  heroPrimaryBtnText?: string;
+  heroSecondaryBtnBg?: string;
+  heroSecondaryBtnText?: string;
+  highlightsEyebrow?: LineTextStyle;
+  highlightsHeadline?: LineTextStyle;
+  plansEyebrow?: LineTextStyle;
+  plansHeadline?: LineTextStyle;
+  plansSubheadline?: LineTextStyle;
+  coachEyebrow?: LineTextStyle;
+  coachHeadline?: LineTextStyle;
+  achievementsEyebrow?: LineTextStyle;
+  achievementsHeadline?: LineTextStyle;
+  reviewsEyebrow?: LineTextStyle;
+  reviewsHeadline?: LineTextStyle;
+  ctaEyebrow?: LineTextStyle;
+  ctaHeadline?: LineTextStyle;
+  ctaSubtext?: LineTextStyle;
+}
+
 export interface SiteConfig {
   brandName: string;
   tagline: string;
@@ -175,6 +205,7 @@ export interface SiteConfig {
     ctaCallPrefix: string;
     ctaRegisterLabel: string;
   };
+  lineStyles?: HomeLineStyles;
   footer: {
     exploreHeading: string;
     portalHeading: string;

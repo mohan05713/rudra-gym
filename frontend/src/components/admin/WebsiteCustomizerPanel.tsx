@@ -41,7 +41,14 @@ import { mergeSiteConfig } from '../../context/SiteConfigContext';
 import { useSiteConfig } from '../../context/useSiteConfig';
 import { defaultSiteConfig } from '../../data/siteConfig';
 import { apiRequest } from '../../services/api';
-import type { HomeSectionConfig, HomeSectionId, SiteConfig, ThemeTokens } from '../../types/site';
+import type {
+  HomeLineStyles,
+  HomeSectionConfig,
+  HomeSectionId,
+  LineTextStyle,
+  SiteConfig,
+  ThemeTokens,
+} from '../../types/site';
 
 interface VersionRecord {
   id: string;
@@ -213,6 +220,75 @@ function ColorField({
           className="min-h-9 min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 text-xs text-white"
         />
       </div>
+    </div>
+  );
+}
+
+const ALL_LINE_FONTS = [
+  { label: 'Default Font', value: '' },
+  { label: 'Barlow Condensed', value: "'Barlow Condensed', system-ui, sans-serif" },
+  { label: 'Oswald', value: "'Oswald', system-ui, sans-serif" },
+  { label: 'Rajdhani', value: "'Rajdhani', system-ui, sans-serif" },
+  { label: 'Space Grotesk', value: "'Space Grotesk', system-ui, sans-serif" },
+  { label: 'Barlow', value: "'Barlow', system-ui, sans-serif" },
+  { label: 'Inter', value: "'Inter', system-ui, sans-serif" },
+  { label: 'DM Sans', value: "'DM Sans', system-ui, sans-serif" },
+];
+
+function LineStyleRow({
+  value,
+  onChange,
+}: {
+  value?: LineTextStyle;
+  onChange: (next: LineTextStyle) => void;
+}) {
+  const current = value ?? {};
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)]/60 px-2.5 py-1.5">
+      <span className="text-[10px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
+        Line Style:
+      </span>
+      <input
+        type="color"
+        aria-label="Line color"
+        value={current.color && current.color.startsWith('#') ? current.color : '#60A5FA'}
+        onChange={(e) => onChange({ ...current, color: e.target.value })}
+        className="h-6 w-8 cursor-pointer rounded border border-[var(--color-border)] bg-transparent"
+      />
+      <select
+        aria-label="Line font"
+        value={current.fontFamily ?? ''}
+        onChange={(e) => onChange({ ...current, fontFamily: e.target.value || undefined })}
+        className="min-h-7 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-[11px] text-white"
+      >
+        {ALL_LINE_FONTS.map((f) => (
+          <option key={f.label} value={f.value}>{f.label}</option>
+        ))}
+      </select>
+      <input
+        type="number"
+        min={10}
+        max={96}
+        aria-label="Line font size px"
+        value={current.fontSizePx ?? ''}
+        onChange={(e) =>
+          onChange({
+            ...current,
+            fontSizePx: e.target.value ? Number(e.target.value) : undefined,
+          })
+        }
+        placeholder="px"
+        className="tabular-nums min-h-7 w-16 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-[11px] text-white"
+      />
+      {(current.color || current.fontFamily || current.fontSizePx) && (
+        <button
+          type="button"
+          onClick={() => onChange({})}
+          className="cursor-pointer text-[10px] text-[var(--color-secondary)] hover:underline"
+        >
+          Reset
+        </button>
+      )}
     </div>
   );
 }
@@ -803,15 +879,28 @@ export function WebsiteCustomizerPanel() {
             <div className="space-y-5">
               {/* Hero */}
               <div className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
-                <h3 className="font-display text-xl font-bold uppercase">Hero Section</h3>
-                <TextField label="Eyebrow Badge" value={draft.hero.eyebrow} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, eyebrow: v } }))} />
-                <TextField label="Main Headline (H1)" value={draft.hero.headline} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, headline: v } }))} />
-                <TextField label="Subheadline" multiline value={draft.hero.subheadline} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, subheadline: v } }))} />
+                <h3 className="font-display text-xl font-bold uppercase">Hero Section (Per-Line Color, Font &amp; Size)</h3>
+                <div>
+                  <TextField label="Eyebrow Badge" value={draft.hero.eyebrow} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, eyebrow: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.heroEyebrow} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), heroEyebrow: st } as HomeLineStyles }))} />
+                </div>
+                <div>
+                  <TextField label="Main Headline (H1)" value={draft.hero.headline} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, headline: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.heroHeadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), heroHeadline: st } as HomeLineStyles }))} />
+                </div>
+                <div>
+                  <TextField label="Subheadline" multiline value={draft.hero.subheadline} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, subheadline: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.heroSubheadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), heroSubheadline: st } as HomeLineStyles }))} />
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <TextField label="Primary Button Text" value={draft.hero.primaryCtaLabel} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, primaryCtaLabel: v } }))} />
                   <TextField label="Primary Button Link" value={draft.hero.primaryCtaPath} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, primaryCtaPath: v } }))} />
+                  <ColorField label="Primary Button Bg" value={draft.lineStyles?.heroPrimaryBtnBg ?? draft.theme.primary} onChange={(v) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), heroPrimaryBtnBg: v } }))} />
+                  <ColorField label="Primary Button Text" value={draft.lineStyles?.heroPrimaryBtnText ?? draft.theme.onPrimary} onChange={(v) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), heroPrimaryBtnText: v } }))} />
                   <TextField label="Secondary Button Text" value={draft.hero.secondaryCtaLabel} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, secondaryCtaLabel: v } }))} />
                   <TextField label="Secondary Button Link" value={draft.hero.secondaryCtaPath} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, secondaryCtaPath: v } }))} />
+                  <ColorField label="Secondary Button Bg" value={draft.lineStyles?.heroSecondaryBtnBg ?? '#111827'} onChange={(v) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), heroSecondaryBtnBg: v } }))} />
+                  <ColorField label="Secondary Button Text" value={draft.lineStyles?.heroSecondaryBtnText ?? draft.theme.text} onChange={(v) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), heroSecondaryBtnText: v } }))} />
                 </div>
                 <TextField label="Hero Background Image URL" value={draft.hero.heroImageUrl} onChange={(v) => setDraft((p) => ({ ...p, hero: { ...p.hero, heroImageUrl: v } }))} />
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-xs font-semibold text-white">
@@ -881,9 +970,15 @@ export function WebsiteCustomizerPanel() {
                     <Plus className="h-3.5 w-3.5" /> Add Card
                   </button>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <TextField label="Eyebrow" value={draft.homeCopy.highlightsEyebrow} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, highlightsEyebrow: v } }))} />
-                  <TextField label="Headline" value={draft.homeCopy.highlightsHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, highlightsHeadline: v } }))} />
+                <div className="space-y-3">
+                  <div>
+                    <TextField label="Eyebrow" value={draft.homeCopy.highlightsEyebrow} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, highlightsEyebrow: v } }))} />
+                    <LineStyleRow value={draft.lineStyles?.highlightsEyebrow} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), highlightsEyebrow: st } }))} />
+                  </div>
+                  <div>
+                    <TextField label="Headline" value={draft.homeCopy.highlightsHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, highlightsHeadline: v } }))} />
+                    <LineStyleRow value={draft.lineStyles?.highlightsHeadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), highlightsHeadline: st } }))} />
+                  </div>
                   <TextField label="Link Label" value={draft.homeCopy.highlightsLinkLabel} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, highlightsLinkLabel: v } }))} />
                 </div>
                 {draft.about.pillars.map((pillar, idx) => (
@@ -937,38 +1032,78 @@ export function WebsiteCustomizerPanel() {
               {/* Plans, Coach, Achievements, Reviews, CTA Copy */}
               <div className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
                 <h3 className="font-display text-xl font-bold uppercase">Plans Preview Copy</h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <TextField label="Eyebrow" value={draft.homeCopy.plansEyebrow} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansEyebrow: v } }))} />
-                  <TextField label="Headline" value={draft.homeCopy.plansHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansHeadline: v } }))} />
-                  <TextField label="Top Button" value={draft.homeCopy.plansCtaLabel} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansCtaLabel: v } }))} />
-                  <TextField label="Card Button" value={draft.homeCopy.plansCardButtonLabel} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansCardButtonLabel: v } }))} />
+                <div className="space-y-3">
+                  <div>
+                    <TextField label="Eyebrow" value={draft.homeCopy.plansEyebrow} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansEyebrow: v } }))} />
+                    <LineStyleRow value={draft.lineStyles?.plansEyebrow} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), plansEyebrow: st } }))} />
+                  </div>
+                  <div>
+                    <TextField label="Headline" value={draft.homeCopy.plansHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansHeadline: v } }))} />
+                    <LineStyleRow value={draft.lineStyles?.plansHeadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), plansHeadline: st } }))} />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <TextField label="Top Button" value={draft.homeCopy.plansCtaLabel} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansCtaLabel: v } }))} />
+                    <TextField label="Card Button" value={draft.homeCopy.plansCardButtonLabel} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansCardButtonLabel: v } }))} />
+                  </div>
+                  <div>
+                    <TextField label="Subheadline" multiline value={draft.homeCopy.plansSubheadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansSubheadline: v } }))} />
+                    <LineStyleRow value={draft.lineStyles?.plansSubheadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), plansSubheadline: st } }))} />
+                  </div>
                 </div>
-                <TextField label="Subheadline" multiline value={draft.homeCopy.plansSubheadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, plansSubheadline: v } }))} />
               </div>
 
               <div className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
                 <h3 className="font-display text-xl font-bold uppercase">Coach, Achievements &amp; Reviews Copy</h3>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div>
                   <TextField label="Coach Eyebrow" value={draft.homeCopy.coachEyebrow} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, coachEyebrow: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.coachEyebrow} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), coachEyebrow: st } }))} />
+                </div>
+                <div>
                   <TextField label="Coach Headline Prefix" value={draft.homeCopy.coachHeadlinePrefix} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, coachHeadlinePrefix: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.coachHeadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), coachHeadline: st } }))} />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
                   <TextField label="Coach Button 1" value={draft.homeCopy.coachPrimaryCta} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, coachPrimaryCta: v } }))} />
                   <TextField label="Coach Button 2" value={draft.homeCopy.coachSecondaryCta} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, coachSecondaryCta: v } }))} />
+                </div>
+                <div>
+                  <TextField label="Achievements Eyebrow" value={draft.homeCopy.achievementsEyebrow} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, achievementsEyebrow: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.achievementsEyebrow} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), achievementsEyebrow: st } }))} />
+                </div>
+                <div>
                   <TextField label="Achievements Headline" value={draft.homeCopy.achievementsHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, achievementsHeadline: v } }))} />
-                  <TextField label="Reviews Headline" value={draft.homeCopy.reviewsHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, reviewsHeadline: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.achievementsHeadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), achievementsHeadline: st } }))} />
                 </div>
                 <TextField label="Achievements Empty Message" multiline value={draft.homeCopy.achievementsEmptyText} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, achievementsEmptyText: v } }))} />
+                <div>
+                  <TextField label="Reviews Eyebrow" value={draft.homeCopy.reviewsEyebrow} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, reviewsEyebrow: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.reviewsEyebrow} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), reviewsEyebrow: st } }))} />
+                </div>
+                <div>
+                  <TextField label="Reviews Headline" value={draft.homeCopy.reviewsHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, reviewsHeadline: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.reviewsHeadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), reviewsHeadline: st } }))} />
+                </div>
                 <TextField label="Reviews Empty Message" multiline value={draft.homeCopy.reviewsEmptyText} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, reviewsEmptyText: v } }))} />
               </div>
 
               <div className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
                 <h3 className="font-display text-xl font-bold uppercase">Bottom Call-to-Action Banner</h3>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div>
                   <TextField label="CTA Eyebrow" value={draft.homeCopy.ctaEyebrow} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, ctaEyebrow: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.ctaEyebrow} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), ctaEyebrow: st } }))} />
+                </div>
+                <div>
                   <TextField label="CTA Headline" value={draft.homeCopy.ctaHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, ctaHeadline: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.ctaHeadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), ctaHeadline: st } }))} />
+                </div>
+                <div>
+                  <TextField label="CTA Subtext / Location Line" multiline value={draft.homeCopy.ctaSubtext} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, ctaSubtext: v } }))} />
+                  <LineStyleRow value={draft.lineStyles?.ctaSubtext} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), ctaSubtext: st } }))} />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
                   <TextField label="Call Button Prefix" value={draft.homeCopy.ctaCallPrefix} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, ctaCallPrefix: v } }))} />
                   <TextField label="Register Button Text" value={draft.homeCopy.ctaRegisterLabel} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, ctaRegisterLabel: v } }))} />
                 </div>
-                <TextField label="CTA Subtext / Location Line" multiline value={draft.homeCopy.ctaSubtext} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, ctaSubtext: v } }))} />
               </div>
             </div>
           )}
@@ -1181,27 +1316,58 @@ export function WebsiteCustomizerPanel() {
                         <div className="relative space-y-2">
                           <span
                             className="inline-block text-[9px] font-bold uppercase"
-                            style={{ color: draft.theme.secondary }}
+                            style={{
+                              color: draft.lineStyles?.heroEyebrow?.color || draft.theme.secondary,
+                              fontFamily: draft.lineStyles?.heroEyebrow?.fontFamily || undefined,
+                              fontSize: draft.lineStyles?.heroEyebrow?.fontSizePx
+                                ? `${Math.max(8, Math.round(draft.lineStyles.heroEyebrow.fontSizePx * 0.7))}px`
+                                : undefined,
+                            }}
                           >
                             {draft.hero.eyebrow}
                           </span>
                           <h4
                             className="text-2xl font-extrabold uppercase"
-                            style={{ fontFamily: draft.theme.headingFont, letterSpacing: draft.theme.headingTracking }}
+                            style={{
+                              fontFamily: draft.lineStyles?.heroHeadline?.fontFamily || draft.theme.headingFont,
+                              letterSpacing: draft.theme.headingTracking,
+                              color: draft.lineStyles?.heroHeadline?.color || draft.theme.text,
+                              fontSize: draft.lineStyles?.heroHeadline?.fontSizePx
+                                ? `${Math.max(14, Math.round(draft.lineStyles.heroHeadline.fontSizePx * 0.45))}px`
+                                : undefined,
+                            }}
                           >
                             {draft.hero.headline}
                           </h4>
-                          <p className="text-[11px]" style={{ color: draft.theme.muted }}>
+                          <p
+                            className="text-[11px]"
+                            style={{
+                              color: draft.lineStyles?.heroSubheadline?.color || draft.theme.muted,
+                              fontFamily: draft.lineStyles?.heroSubheadline?.fontFamily || undefined,
+                              fontSize: draft.lineStyles?.heroSubheadline?.fontSizePx
+                                ? `${Math.max(9, Math.round(draft.lineStyles.heroSubheadline.fontSizePx * 0.7))}px`
+                                : undefined,
+                            }}
+                          >
                             {draft.hero.subheadline}
                           </p>
                           <div className="flex gap-2">
                             <span
                               className="inline-block rounded-lg px-3 py-1 text-[10px] font-bold"
-                              style={{ backgroundColor: draft.theme.primary, color: draft.theme.onPrimary }}
+                              style={{
+                                backgroundColor: draft.lineStyles?.heroPrimaryBtnBg || draft.theme.primary,
+                                color: draft.lineStyles?.heroPrimaryBtnText || draft.theme.onPrimary,
+                              }}
                             >
                               {draft.hero.primaryCtaLabel}
                             </span>
-                            <span className="inline-block rounded-lg border border-white/20 px-3 py-1 text-[10px]">
+                            <span
+                              className="inline-block rounded-lg border border-white/20 px-3 py-1 text-[10px]"
+                              style={{
+                                backgroundColor: draft.lineStyles?.heroSecondaryBtnBg || 'transparent',
+                                color: draft.lineStyles?.heroSecondaryBtnText || draft.theme.text,
+                              }}
+                            >
                               {draft.hero.secondaryCtaLabel}
                             </span>
                           </div>

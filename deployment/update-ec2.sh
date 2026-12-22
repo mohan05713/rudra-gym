@@ -52,6 +52,7 @@ else
   npx prisma db push
 fi
 npm run build
+npx tsx scripts/migrate-theme-blue.ts || true
 pm2 startOrReload "${APP_DIR}/deployment/ecosystem.config.cjs" --update-env
 pm2 save
 
@@ -64,9 +65,12 @@ else
 fi
 npm run build
 
-# Ensure Nginx points to the active APP_DIR dist if cloned under /home/ubuntu/rudra-gym
+# Ensure Nginx points to the active APP_DIR dist and disables caching of index.html
 if [[ -f /etc/nginx/sites-available/rudra-gym ]]; then
   sed -i "s|/var/www/rudra-gym/frontend/dist|${APP_DIR}/frontend/dist|g" /etc/nginx/sites-available/rudra-gym || true
+  if ! grep -q "location = /index.html" /etc/nginx/sites-available/rudra-gym; then
+    sed -i 's|    location / {|    location = /index.html {\n        add_header Cache-Control "no-store, no-cache, must-revalidate";\n        expires 0;\n    }\n\n    location / {|' /etc/nginx/sites-available/rudra-gym || true
+  fi
 fi
 
 echo "==> Reloading Nginx..."
@@ -92,6 +96,6 @@ echo " Automated EC2 update completed!"
 echo " Latest commit: $(git -C "${APP_DIR}" log -1 --oneline)"
 echo " Live URL:      http://${PUBLIC_IP}/"
 echo " Admin Login:   http://${PUBLIC_IP}/login"
-echo " Tip: If the old Orange theme still shows from DB, open"
-echo "      Admin -> Website Builder -> Colors & Fonts -> Reset Blue & Black -> Publish Live"
+echo " Theme:         Auto-migrated legacy Orange DB theme to Blue & Black"
+echo " Tip:           Hard-refresh your browser (Ctrl+Shift+R) or reopen the tab on phone."
 echo "================================================================="

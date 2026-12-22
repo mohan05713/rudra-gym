@@ -141,6 +141,7 @@ export const defaultSiteConfig: SiteConfig = {
     ctaCallPrefix: 'Call',
     ctaRegisterLabel: 'Register Now',
   },
+  lineStyles: {},
   footer: {
     exploreHeading: 'Explore',
     portalHeading: 'Member Portal',

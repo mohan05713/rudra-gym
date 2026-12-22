@@ -813,7 +813,10 @@ export function AdminDashboard() {
 
       <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-12 lg:px-8">
         <aside className="lg:col-span-3">
-          <nav className="flex gap-1 overflow-x-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 lg:flex-col">
+          <nav
+            aria-label="Admin sections"
+            className="flex flex-wrap gap-1.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 lg:flex-col"
+          >
             {navItems
               .filter((item) => item.visible)
               .map((item) => {
@@ -823,7 +826,7 @@ export function AdminDashboard() {
                     key={item.id}
                     type="button"
                     onClick={() => setTab(item.id)}
-                    className={`btn-press flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium ${
+                    className={`btn-press flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium sm:text-sm lg:w-full ${
                       tab === item.id
                         ? 'bg-[var(--color-primary)] font-bold text-[var(--color-on-primary)]'
                         : 'text-[var(--color-muted)] hover:bg-white/5 hover:text-white'
@@ -838,8 +841,78 @@ export function AdminDashboard() {
         </aside>
 
         <main className="min-w-0 lg:col-span-9">
+          {!isSuperAdmin && (
+            <div className="mb-5 flex items-start gap-3 rounded-2xl border border-[var(--color-primary)]/40 bg-[var(--color-primary)]/10 p-4 text-sm text-white">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-secondary)]" aria-hidden="true" />
+              <p>
+                Signed in as <strong>{user?.role.replace('_', ' ')}</strong>. Full website editing, per-line color/font/text controls, user editing, and fee controls require signing in with the <strong>Super Admin</strong> account.
+              </p>
+            </div>
+          )}
+
           {tab === 'overview' && (
             <div className="space-y-6">
+              {isSuperAdmin && (
+                <div className="rounded-2xl border border-[var(--color-primary)]/40 bg-[var(--color-surface)] p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-2xl font-bold uppercase text-white">
+                        Quick Edit Controls
+                      </h2>
+                      <p className="text-xs text-[var(--color-muted)]">
+                        Jump straight to editing colors, fonts, Home page sentences, users, fees, or rent.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <button
+                      type="button"
+                      onClick={() => setTab('customize')}
+                      className="btn-press flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border border-[var(--color-primary)]/50 bg-[var(--color-primary)]/15 p-4 text-left hover:bg-[var(--color-primary)]/25"
+                    >
+                      <Palette className="h-5 w-5 text-[var(--color-secondary)]" aria-hidden="true" />
+                      <span className="text-sm font-bold text-white">Edit Full Website</span>
+                      <span className="text-[11px] text-[var(--color-muted)]">
+                        Colors, fonts, per-line text, logo &amp; animation
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('members')}
+                      className="btn-press flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-4 text-left hover:border-[var(--color-secondary)]"
+                    >
+                      <Users className="h-5 w-5 text-[var(--color-secondary)]" aria-hidden="true" />
+                      <span className="text-sm font-bold text-white">Edit Users &amp; Roles</span>
+                      <span className="text-[11px] text-[var(--color-muted)]">
+                        Add, edit all details, disable or delete users
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('plans')}
+                      className="btn-press flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-4 text-left hover:border-[var(--color-secondary)]"
+                    >
+                      <CreditCard className="h-5 w-5 text-[var(--color-secondary)]" aria-hidden="true" />
+                      <span className="text-sm font-bold text-white">Edit Plans &amp; Fees</span>
+                      <span className="text-[11px] text-[var(--color-muted)]">
+                        Change ₹ prices, taglines &amp; plan features
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('finance')}
+                      className="btn-press flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-4 text-left hover:border-[var(--color-secondary)]"
+                    >
+                      <ReceiptIndianRupee className="h-5 w-5 text-[var(--color-secondary)]" aria-hidden="true" />
+                      <span className="text-sm font-bold text-white">Rent &amp; Profit</span>
+                      <span className="text-[11px] text-[var(--color-muted)]">
+                        Monthly gym rent, expenses &amp; net profit
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                   { label: 'Total Members', value: overview?.totalMembers ?? '—' },
@@ -943,43 +1016,89 @@ export function AdminDashboard() {
                   </button>
                 )}
               </div>
-              <div className="overflow-x-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]">
-                <table className="w-full min-w-[700px] text-left text-sm">
+              {/* Mobile cards so Edit & Delete are always visible without horizontal scrolling */}
+              <div className="space-y-3 md:hidden">
+                {members.map((m) => (
+                  <div
+                    key={m.id}
+                    className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-bold text-white">{m.fullName}</p>
+                        <p className="mt-0.5 text-xs font-semibold text-[var(--color-secondary)]">
+                          {(m.role ?? 'MEMBER').replace('_', ' ')}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          m.isActive
+                            ? 'bg-emerald-500/15 text-emerald-400'
+                            : 'bg-red-500/15 text-red-400'
+                        }`}
+                      >
+                        {m.isActive ? 'Active' : 'Disabled'}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 space-y-1 text-xs text-[var(--color-muted)]">
+                      <p className="tabular-nums break-all">Phone: <span className="text-slate-200">{m.phone}</span></p>
+                      <p className="break-all">Email: <span className="text-slate-200">{m.email}</span></p>
+                    </div>
+                    {isSuperAdmin && (
+                      <div className="mt-3 flex gap-2 border-t border-[var(--color-border)] pt-3">
+                        <button
+                          type="button"
+                          onClick={() => openEditUser(m)}
+                          className="btn-press inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-3 text-xs font-bold text-[var(--color-on-primary)]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit Full Details
+                        </button>
+                        {m.id !== user?.id && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiRequest(`/admin/members/${m.id}`, { method: 'DELETE' });
+                              toast.success('User deleted.');
+                              void loadTab('members');
+                            }}
+                            className="btn-press inline-flex min-h-10 cursor-pointer items-center justify-center rounded-xl border border-red-500/40 px-3 text-xs font-semibold text-red-300"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span className="sr-only">Delete</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table with Actions right next to Name so Edit is always immediately visible */}
+              <div className="hidden overflow-x-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] md:block">
+                <table className="w-full text-left text-sm">
                   <thead className="border-b border-[var(--color-border)] text-xs text-[var(--color-muted)] uppercase">
                     <tr>
                       <th className="px-4 py-3">Name</th>
+                      {isSuperAdmin && <th className="px-4 py-3">Actions</th>}
                       <th className="px-4 py-3">Role</th>
                       <th className="px-4 py-3">Phone</th>
                       <th className="px-4 py-3">Email</th>
                       <th className="px-4 py-3">Status</th>
-                      {isSuperAdmin && <th className="px-4 py-3 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--color-border)]">
                     {members.map((m) => (
                       <tr key={m.id}>
                         <td className="px-4 py-3 font-semibold text-white">{m.fullName}</td>
-                        <td className="px-4 py-3 text-xs text-[var(--color-secondary)]">
-                          {(m.role ?? 'MEMBER').replace('_', ' ')}
-                        </td>
-                        <td className="tabular-nums px-4 py-3">{m.phone}</td>
-                        <td className="px-4 py-3">{m.email}</td>
-                        <td className="px-4 py-3">
-                          {m.isActive ? (
-                            <span className="text-emerald-400">Active</span>
-                          ) : (
-                            <span className="text-red-400">Disabled</span>
-                          )}
-                        </td>
                         {isSuperAdmin && (
-                          <td className="px-4 py-3 text-right">
+                          <td className="px-4 py-3">
                             <div className="inline-flex gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => openEditUser(m)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--color-border)] px-2.5 py-1 text-xs font-semibold text-white hover:border-[var(--color-secondary)]"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--color-primary)]/20 px-2.5 py-1 text-xs font-semibold text-[var(--color-secondary)] hover:bg-[var(--color-primary)] hover:text-[var(--color-on-primary)]"
                               >
-                                <Pencil className="h-3.5 w-3.5" /> Edit
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
                               </button>
                               {m.id !== user?.id && (
                                 <button
@@ -997,6 +1116,18 @@ export function AdminDashboard() {
                             </div>
                           </td>
                         )}
+                        <td className="px-4 py-3 text-xs text-[var(--color-secondary)]">
+                          {(m.role ?? 'MEMBER').replace('_', ' ')}
+                        </td>
+                        <td className="tabular-nums px-4 py-3">{m.phone}</td>
+                        <td className="px-4 py-3">{m.email}</td>
+                        <td className="px-4 py-3">
+                          {m.isActive ? (
+                            <span className="text-emerald-400">Active</span>
+                          ) : (
+                            <span className="text-red-400">Disabled</span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

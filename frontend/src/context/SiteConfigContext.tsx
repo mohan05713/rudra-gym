@@ -37,6 +37,7 @@ export function mergeSiteConfig(base: SiteConfig, patch?: Partial<SiteConfig> | 
     hero: { ...base.hero, ...(patch.hero ?? {}) },
     about: { ...base.about, ...(patch.about ?? {}) },
     homeCopy: { ...base.homeCopy, ...(patch.homeCopy ?? {}) },
+    lineStyles: { ...(base.lineStyles ?? {}), ...(patch.lineStyles ?? {}) },
     footer: { ...base.footer, ...(patch.footer ?? {}) },
     navigation: patch.navigation && patch.navigation.length > 0 ? patch.navigation : base.navigation,
     homeSections:
