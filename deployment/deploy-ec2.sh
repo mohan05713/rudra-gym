@@ -36,6 +36,31 @@ if ! command -v pm2 >/dev/null 2>&1; then
   npm install -g pm2
 fi
 
+# Auto-add 2GB swap on small EC2 instances (e.g. t2.micro / t3.micro 1GB RAM) to prevent build OOM
+TOTAL_RAM_MB="$(free -m | awk '/^Mem:/{print $2}')"
+SWAP_MB="$(free -m | awk '/^Swap:/{print $2}')"
+if [[ "${TOTAL_RAM_MB:-2048}" -lt 1800 && "${SWAP_MB:-0}" -lt 512 && ! -f /swapfile ]]; then
+  echo "==> Low RAM (${TOTAL_RAM_MB}MB) detected — creating 2GB swapfile for reliable builds..."
+  fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+get_public_ip() {
+  local ip=""
+  local token=""
+  token="$(curl -sf --max-time 2 -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 60" 2>/dev/null || true)"
+  if [[ -n "$token" ]]; then
+    ip="$(curl -sf --max-time 2 -H "X-aws-ec2-metadata-token: $token" "http://169.254.169.254/latest/meta-data/public-ipv4" 2>/dev/null || true)"
+  fi
+  if [[ -z "$ip" ]]; then
+    ip="$(curl -sf --max-time 4 "https://checkip.amazonaws.com" 2>/dev/null | tr -d '[:space:]' || true)"
+  fi
+  echo "${ip:-localhost}"
+}
+
 echo "==> [2/8] Configuring PostgreSQL database (${DB_NAME})..."
 systemctl enable --now postgresql
 
@@ -61,7 +86,7 @@ SQL
     su - postgres -c "createdb -O ${DB_USER} ${DB_NAME}"
   fi
 
-  PUBLIC_IP="$(curl -s --max-time 4 http://169.254.169.254/latest/meta-data/public-ipv4 || curl -s --max-time 4 https://checkip.amazonaws.com || echo "localhost")"
+  PUBLIC_IP="$(get_public_ip)"
   if [[ -n "${DOMAIN}" ]]; then
     FRONTEND_ORIGIN="https://${DOMAIN},https://www.${DOMAIN}"
     BACKEND_ORIGIN="https://${DOMAIN}"
@@ -186,7 +211,7 @@ echo " Rudra Gym deployment complete!"
 if [[ -n "${DOMAIN}" ]]; then
   echo " Visit: https://${DOMAIN}"
 else
-  PUBLIC_IP="$(curl -s --max-time 4 http://169.254.169.254/latest/meta-data/public-ipv4 || echo "<YOUR_EC2_IP>")"
+  PUBLIC_IP="$(get_public_ip)"
   echo " Visit: http://${PUBLIC_IP}"
 fi
 echo " Next: Edit ${APP_DIR}/backend/.env for Razorpay, AWS S3 & SES keys,"
