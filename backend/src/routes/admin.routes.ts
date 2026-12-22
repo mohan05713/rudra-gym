@@ -381,7 +381,7 @@ adminRouter.put('/plans/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, n
   try {
     const data = planSchema.partial().parse(req.body);
     const plan = await prisma.membershipPlan.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data,
     });
     await logAudit({
@@ -744,7 +744,7 @@ adminRouter.post('/trainers', requireRoles(Role.SUPER_ADMIN), async (req, res, n
 adminRouter.put('/trainers/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
   try {
     const data = trainerSchema.partial().parse(req.body);
-    const trainer = await prisma.trainerProfile.update({ where: { id: req.params.id }, data });
+    const trainer = await prisma.trainerProfile.update({ where: { id: String(req.params.id) }, data });
     res.json({ trainer });
   } catch (err) {
     next(err);
@@ -753,7 +753,7 @@ adminRouter.put('/trainers/:id', requireRoles(Role.SUPER_ADMIN), async (req, res
 
 adminRouter.delete('/trainers/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
   try {
-    await prisma.trainerProfile.delete({ where: { id: req.params.id } });
+    await prisma.trainerProfile.delete({ where: { id: String(req.params.id) } });
     res.json({ message: 'Trainer deleted.' });
   } catch (err) {
     next(err);
@@ -816,7 +816,7 @@ adminRouter.put('/achievements/:id', requireRoles(Role.SUPER_ADMIN), async (req,
   try {
     const data = achievementSchema.partial().parse(req.body);
     const achievement = await prisma.coachAchievement.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data: {
         ...data,
         ...(data.eventDate ? { eventDate: new Date(data.eventDate) } : {}),
@@ -830,7 +830,7 @@ adminRouter.put('/achievements/:id', requireRoles(Role.SUPER_ADMIN), async (req,
 
 adminRouter.delete('/achievements/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
   try {
-    await prisma.coachAchievement.delete({ where: { id: req.params.id } });
+    await prisma.coachAchievement.delete({ where: { id: String(req.params.id) } });
     res.json({ message: 'Achievement deleted.' });
   } catch (err) {
     next(err);
@@ -856,7 +856,7 @@ adminRouter.patch('/reviews/:id/moderate', requireRoles(...managerAndAbove), asy
   try {
     const { approved } = z.object({ approved: z.boolean() }).parse(req.body);
     const review = await prisma.review.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data: {
         approved,
         approvedById: approved ? req.user!.id : null,
@@ -871,7 +871,7 @@ adminRouter.patch('/reviews/:id/moderate', requireRoles(...managerAndAbove), asy
 
 adminRouter.delete('/reviews/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
   try {
-    await prisma.review.delete({ where: { id: req.params.id } });
+    await prisma.review.delete({ where: { id: String(req.params.id) } });
     res.json({ message: 'Review deleted.' });
   } catch (err) {
     next(err);
@@ -970,7 +970,7 @@ adminRouter.put('/email-templates/:key', requireRoles(Role.SUPER_ADMIN), async (
     });
     const data = schema.parse(req.body);
     const tpl = await prisma.emailTemplate.update({
-      where: { key: req.params.key },
+      where: { key: String(req.params.key) },
       data: { ...data, updatedById: req.user!.id },
     });
     res.json({ template: tpl });
@@ -1145,7 +1145,7 @@ adminRouter.post(
   requireRoles(Role.SUPER_ADMIN),
   async (req, res, next) => {
     try {
-      const target = await prisma.websiteConfigVersion.findUnique({ where: { id: req.params.id } });
+      const target = await prisma.websiteConfigVersion.findUnique({ where: { id: String(req.params.id) } });
       if (!target) throw new HttpError(404, 'Version not found.');
 
       const draft = await prisma.websiteConfig.upsert({

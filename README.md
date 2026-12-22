@@ -5,7 +5,8 @@ Complete full-stack platform built with **React + Vite + Tailwind CSS**, **Node.
 ## Start Here — Attached Step-by-Step Guides
 1. **[INTERNSHIP-COMPLETE-AWS-AND-SETUP-GUIDE.md](INTERNSHIP-COMPLETE-AWS-AND-SETUP-GUIDE.md)** — **Main Complete Guide**: Local Windows PostgreSQL setup, AWS Console click-by-click **EC2**, **S3** (media + private backups + IAM policy + CORS), **Amazon SES**, **Razorpay**, **Domain/HTTPS**, full website usage, and troubleshooting.
 2. **[FULL-USER-AND-EC2-GUIDE.md](FULL-USER-AND-EC2-GUIDE.md)** — Super Admin login credentials, why `/register` cannot log in as Admin, and step-by-step usage for every page.
-3. **[deployment/EC2-STEP-BY-STEP.md](deployment/EC2-STEP-BY-STEP.md)** — Quick EC2 deployment reference.
+3. **[deployment/GITHUB-ACTIONS-EC2-SETUP.md](deployment/GITHUB-ACTIONS-EC2-SETUP.md)** — Automated CI/CD deployment to AWS EC2 via **GitHub Actions** (add 3 secrets → zero manual SSH needed!).
+4. **[deployment/EC2-STEP-BY-STEP.md](deployment/EC2-STEP-BY-STEP.md)** — Manual EC2 deployment reference.
 
 ## Project Structure
 - `frontend/` — Public website (9 pages), Member Dashboard (`/dashboard`), Admin & Super Admin Portal (`/admin`) with drag-and-drop Website Builder.

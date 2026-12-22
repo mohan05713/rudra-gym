@@ -1,0 +1,147 @@
+name: Rudra Gym CI/CD (Build, Test & Auto-Deploy EC2)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: 'Optional custom domain for HTTPS setup on first deploy (e.g. rudragym.in)'
+        required: false
+        default: ''
+      email:
+        description: 'Optional admin email for Let''s Encrypt SSL & initial Super Admin seed'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rudra-gym-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Build & Test (Backend + Frontend)
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rudra_gym?schema=public
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Validate Prisma schema
+        working-directory: backend
+        run: npx prisma validate
+
+      - name: Generate Prisma client
+        working-directory: backend
+        run: npx prisma generate
+
+      - name: Type-check & build backend
+        working-directory: backend
+        run: npm run build
+
+      - name: Run backend unit tests
+        working-directory: backend
+        run: npm test
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Type-check & build frontend
+        working-directory: frontend
+        run: npm run build
+
+  deploy-ec2:
+    name: Automated Deploy to AWS EC2 Ubuntu
+    needs: ci
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check if EC2 secrets are configured
+        id: check_secrets
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [[ -n "$EC2_HOST" && -n "$EC2_USER" && -n "$EC2_SSH_KEY" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::EC2 deployment skipped because EC2_HOST / EC2_USER / EC2_SSH_KEY GitHub Secrets are not added yet. See deployment/GITHUB-ACTIONS-EC2-SETUP.md."
+          fi
+
+      - name: Bootstrap or update AWS EC2 server via SSH
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          REPO_URL: https://github.com/${{ github.repository }}.git
+          GH_DEPLOY_TOKEN: ${{ secrets.GH_DEPLOY_TOKEN }}
+          DEPLOY_DOMAIN: ${{ github.event.inputs.domain || secrets.EC2_DOMAIN }}
+          DEPLOY_EMAIL: ${{ github.event.inputs.email || secrets.EC2_ADMIN_EMAIL }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_PORT || 22 }}
+          envs: REPO_URL,GH_DEPLOY_TOKEN,DEPLOY_DOMAIN,DEPLOY_EMAIL
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            APP_DIR="/var/www/rudra-gym"
+
+            CLONE_URL="${REPO_URL}"
+            if [[ -n "${GH_DEPLOY_TOKEN:-}" ]]; then
+              CLONE_URL="${REPO_URL/https:\/\//https:\/\/x-access-token:${GH_DEPLOY_TOKEN}@}"
+            fi
+
+            if [[ ! -d "${APP_DIR}/.git" ]]; then
+              echo "==> First-time automated EC2 bootstrap detected!"
+              sudo apt-get update -y
+              sudo apt-get install -y git curl
+              sudo rm -rf "${APP_DIR}"
+              sudo git clone "${CLONE_URL}" "${APP_DIR}"
+
+              EXTRA_ARGS=""
+              if [[ -n "${DEPLOY_DOMAIN:-}" ]]; then
+                EXTRA_ARGS="--domain ${DEPLOY_DOMAIN}"
+              fi
+              if [[ -n "${DEPLOY_EMAIL:-}" ]]; then
+                EXTRA_ARGS="${EXTRA_ARGS} --email ${DEPLOY_EMAIL}"
+              fi
+
+              sudo bash "${APP_DIR}/deployment/deploy-ec2.sh" ${EXTRA_ARGS}
+            else
+              echo "==> Existing EC2 installation detected — running automated update..."
+              if [[ -n "${GH_DEPLOY_TOKEN:-}" ]]; then
+                sudo git -C "${APP_DIR}" remote set-url origin "${CLONE_URL}"
+              fi
+              sudo bash "${APP_DIR}/deployment/update-ec2.sh"
+            fi
+
+            echo "==> Final health check:"
+            curl -sf http://127.0.0.1:4000/api/health
+            echo ""

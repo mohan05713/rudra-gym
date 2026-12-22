@@ -166,7 +166,7 @@ memberRouter.post('/metrics', async (req, res, next) => {
 
 memberRouter.delete('/metrics/:id', async (req, res, next) => {
   try {
-    const metric = await prisma.bodyMetric.findUnique({ where: { id: req.params.id } });
+    const metric = await prisma.bodyMetric.findUnique({ where: { id: String(req.params.id) } });
     if (!metric || metric.userId !== req.user!.id) {
       throw new HttpError(404, 'Metric entry not found.');
     }
@@ -317,7 +317,7 @@ memberRouter.get('/payments', async (req, res, next) => {
 memberRouter.get('/receipts/:receiptNumber', async (req, res, next) => {
   try {
     const payment = await prisma.payment.findUnique({
-      where: { receiptNumber: req.params.receiptNumber },
+      where: { receiptNumber: String(req.params.receiptNumber) },
       include: {
         user: { select: { id: true, fullName: true, email: true, phone: true } },
         plan: true,
@@ -382,7 +382,7 @@ memberRouter.get('/notifications', async (req, res, next) => {
 
 memberRouter.patch('/notifications/:id/read', async (req, res, next) => {
   try {
-    const notification = await prisma.notification.findUnique({ where: { id: req.params.id } });
+    const notification = await prisma.notification.findUnique({ where: { id: String(req.params.id) } });
     if (!notification || (notification.userId && notification.userId !== req.user!.id)) {
       throw new HttpError(404, 'Notification not found.');
     }
