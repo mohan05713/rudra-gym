@@ -22,16 +22,26 @@ export function Navbar() {
           className="btn-press flex min-h-11 items-center gap-2.5 rounded-lg px-1 text-[var(--color-text)]"
           aria-label={`${config.brandName} Home`}
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary)] text-slate-950">
-            <Dumbbell className="h-5 w-5" aria-hidden="true" />
-          </span>
+          {config.logoImageUrl ? (
+            <img
+              src={config.logoImageUrl}
+              alt={config.brandName}
+              className="h-9 w-9 shrink-0 rounded-lg border border-[var(--color-border)] object-cover"
+            />
+          ) : (
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary)] text-[var(--color-on-primary)]">
+              <Dumbbell className="h-5 w-5" aria-hidden="true" />
+            </span>
+          )}
           <span className="flex flex-col leading-none">
             <span className="font-display text-xl font-bold tracking-tight uppercase">
               {config.logoText}
             </span>
-            <span className="text-[11px] font-medium tracking-wider text-[var(--color-muted)] uppercase">
-              Trichy
-            </span>
+            {config.logoSubtext && (
+              <span className="text-[11px] font-medium tracking-wider text-[var(--color-muted)] uppercase">
+                {config.logoSubtext}
+              </span>
+            )}
           </span>
         </Link>
 
@@ -46,7 +56,7 @@ export function Navbar() {
                 clsx(
                   'btn-press rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap',
                   isActive
-                    ? 'bg-white/10 text-[var(--color-primary)]'
+                    ? 'bg-[var(--color-primary)]/15 text-[var(--color-secondary)]'
                     : 'text-[var(--color-muted)] hover:bg-white/5 hover:text-[var(--color-text)]',
                 )
               }
@@ -58,17 +68,19 @@ export function Navbar() {
 
         {/* Desktop actions */}
         <div className="hidden items-center gap-2.5 lg:flex">
-          <a
-            href={`tel:${config.contact.phones[0]}`}
-            className="btn-press tabular-nums inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm font-medium text-[var(--color-muted)] hover:border-white/25 hover:text-[var(--color-text)]"
-          >
-            <Phone className="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
-            <span>{config.contact.phones[0]}</span>
-          </a>
+          {config.showNavPhone && config.contact.phones[0] && (
+            <a
+              href={`tel:${config.contact.phones[0]}`}
+              className="btn-press tabular-nums inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm font-medium text-[var(--color-muted)] hover:border-[var(--color-secondary)] hover:text-[var(--color-text)]"
+            >
+              <Phone className="h-4 w-4 text-[var(--color-secondary)]" aria-hidden="true" />
+              <span>{config.contact.phones[0]}</span>
+            </a>
+          )}
           {user ? (
             <Link
               to={dashboardPath}
-              className="btn-press inline-flex min-h-10 items-center rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-[var(--color-primary-hover)]"
+              className="btn-press inline-flex min-h-10 items-center rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
             >
               {user.role === 'MEMBER' ? 'My Dashboard' : 'Admin Portal'}
             </Link>
@@ -78,19 +90,19 @@ export function Navbar() {
                 to="/login"
                 className="btn-press inline-flex min-h-10 items-center rounded-lg border border-[var(--color-border)] px-3.5 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-white/5"
               >
-                Login
+                {config.navLoginLabel}
               </Link>
               <Link
                 to="/register"
-                className="btn-press inline-flex min-h-10 items-center rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-[var(--color-primary-hover)]"
+                className="btn-press inline-flex min-h-10 items-center rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
               >
-                Join Now
+                {config.navJoinLabel}
               </Link>
             </>
           )}
         </div>
 
-        {/* Mobile menu trigger via Base UI Dialog */}
+        {/* Mobile menu trigger */}
         <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
           <Dialog.Trigger
             aria-label="Open navigation menu"
@@ -100,7 +112,7 @@ export function Navbar() {
           </Dialog.Trigger>
 
           <Dialog.Portal>
-            <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs transition-opacity duration-200 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
+            <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs transition-opacity duration-200 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
             <Dialog.Popup
               aria-label="Mobile Navigation"
               className="fixed inset-y-0 right-0 z-50 flex h-[100dvh] w-full max-w-xs flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-2xl transition-transform duration-250 ease-[var(--ease-drawer)] data-[starting-style]:translate-x-full data-[ending-style]:translate-x-full"
@@ -128,7 +140,7 @@ export function Navbar() {
                       clsx(
                         'btn-press flex min-h-11 items-center rounded-lg px-3.5 py-2.5 text-base font-medium',
                         isActive
-                          ? 'bg-[var(--color-primary)]/15 text-[var(--color-primary)]'
+                          ? 'bg-[var(--color-primary)]/15 text-[var(--color-secondary)]'
                           : 'text-[var(--color-text)] hover:bg-white/5',
                       )
                     }
@@ -139,20 +151,32 @@ export function Navbar() {
               </nav>
 
               <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-[var(--color-border)] pt-4">
-                <Link
-                  to="/login"
-                  onClick={() => setMobileOpen(false)}
-                  className="btn-press flex min-h-11 items-center justify-center rounded-lg border border-[var(--color-border)] text-sm font-semibold text-[var(--color-text)]"
-                >
-                  Login
-                </Link>
-                <Link
-                  to="/register"
-                  onClick={() => setMobileOpen(false)}
-                  className="btn-press flex min-h-11 items-center justify-center rounded-lg bg-[var(--color-primary)] text-sm font-semibold text-slate-950"
-                >
-                  Join Now
-                </Link>
+                {user ? (
+                  <Link
+                    to={dashboardPath}
+                    onClick={() => setMobileOpen(false)}
+                    className="btn-press col-span-2 flex min-h-11 items-center justify-center rounded-lg bg-[var(--color-primary)] text-sm font-semibold text-[var(--color-on-primary)]"
+                  >
+                    {user.role === 'MEMBER' ? 'My Dashboard' : 'Admin Portal'}
+                  </Link>
+                ) : (
+                  <>
+                    <Link
+                      to="/login"
+                      onClick={() => setMobileOpen(false)}
+                      className="btn-press flex min-h-11 items-center justify-center rounded-lg border border-[var(--color-border)] text-sm font-semibold text-[var(--color-text)]"
+                    >
+                      {config.navLoginLabel}
+                    </Link>
+                    <Link
+                      to="/register"
+                      onClick={() => setMobileOpen(false)}
+                      className="btn-press flex min-h-11 items-center justify-center rounded-lg bg-[var(--color-primary)] text-sm font-semibold text-[var(--color-on-primary)]"
+                    >
+                      {config.navJoinLabel}
+                    </Link>
+                  </>
+                )}
               </div>
             </Dialog.Popup>
           </Dialog.Portal>

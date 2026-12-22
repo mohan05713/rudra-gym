@@ -58,7 +58,7 @@ export function ReviewsPage() {
                     onClick={() => setMinRating(stars)}
                     className={`btn-press min-h-10 cursor-pointer rounded-xl px-3.5 py-2 text-xs font-bold uppercase ${
                       minRating === stars
-                        ? 'bg-[var(--color-primary)] text-slate-950'
+                        ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
                         : 'border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-muted)] hover:text-white'
                     }`}
                   >
@@ -121,7 +121,7 @@ export function ReviewsPage() {
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <Link
                   to="/login"
-                  className="btn-press inline-flex min-h-11 items-center rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[var(--color-primary-hover)]"
+                  className="btn-press inline-flex min-h-11 items-center rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-sm font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
                 >
                   Login to Submit Review
                 </Link>

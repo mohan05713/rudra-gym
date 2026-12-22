@@ -31,7 +31,7 @@ export function PlansPage() {
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-display text-3xl font-bold uppercase">{plan.label}</h2>
                     {plan.popular && (
-                      <span className="rounded-full bg-[var(--color-primary)] px-3 py-1 text-xs font-bold text-slate-950 uppercase">
+                      <span className="rounded-full bg-[var(--color-primary)] px-3 py-1 text-xs font-bold text-[var(--color-on-primary)] uppercase">
                         Most Chosen
                       </span>
                     )}
@@ -65,7 +65,7 @@ export function PlansPage() {
                 <div className="mt-6 flex flex-col gap-2.5">
                   <Link
                     to={`/register?plan=${plan.id}`}
-                    className="btn-press inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[var(--color-primary-hover)]"
+                    className="btn-press inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
                   >
                     Register &amp; Select {plan.label}
                   </Link>

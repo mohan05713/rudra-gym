@@ -10,6 +10,7 @@ export type HomeSectionId =
 export interface ThemeTokens {
   primary: string;
   primaryHover: string;
+  onPrimary: string;
   secondary: string;
   accent: string;
   background: string;
@@ -20,6 +21,17 @@ export interface ThemeTokens {
   border: string;
   headingFont: string;
   bodyFont: string;
+  baseFontSize: number; // e.g., 16
+  headingTracking: string; // e.g., -0.02em
+}
+
+export interface MotionSettings {
+  enabled: boolean;
+  speed: 'fast' | 'normal' | 'relaxed';
+  entrance: 'fade-up' | 'fade' | 'scale';
+  hoverLift: boolean;
+  smoothScroll: boolean;
+  pressFeedback: boolean;
 }
 
 export interface NavItem {
@@ -38,6 +50,7 @@ export interface MembershipPlan {
   popular?: boolean;
   features: string[];
   active: boolean;
+  displayOrder?: number;
 }
 
 export interface TrainerProfile {
@@ -48,6 +61,7 @@ export interface TrainerProfile {
   bio: string;
   imageUrl: string;
   isHeadCoach?: boolean;
+  active?: boolean;
 }
 
 export interface CoachAchievement {
@@ -84,12 +98,20 @@ export interface SiteConfig {
   brandName: string;
   tagline: string;
   logoText: string;
+  logoSubtext: string;
+  logoImageUrl?: string;
+  faviconUrl?: string;
+  navLoginLabel: string;
+  navJoinLabel: string;
+  showNavPhone: boolean;
   theme: ThemeTokens;
+  motion: MotionSettings;
   contact: {
     address: string;
     city: string;
     phones: string[];
     whatsappNumber: string;
+    whatsappLabel: string;
     whatsappPrefill: string;
     coachName: string;
     hours: {
@@ -120,8 +142,45 @@ export interface SiteConfig {
     title: string;
     description: string;
     mission: string;
+    philosophyHeading: string;
     facilityImageUrl: string;
     pillars: { title: string; description: string }[];
+  };
+  homeCopy: {
+    highlightsEyebrow: string;
+    highlightsHeadline: string;
+    highlightsLinkLabel: string;
+    plansEyebrow: string;
+    plansHeadline: string;
+    plansSubheadline: string;
+    plansCtaLabel: string;
+    plansCardButtonLabel: string;
+    coachEyebrow: string;
+    coachHeadlinePrefix: string;
+    coachPrimaryCta: string;
+    coachSecondaryCta: string;
+    achievementsEyebrow: string;
+    achievementsHeadline: string;
+    achievementsLinkLabel: string;
+    achievementsEmptyTitle: string;
+    achievementsEmptyText: string;
+    reviewsEyebrow: string;
+    reviewsHeadline: string;
+    reviewsLinkLabel: string;
+    reviewsEmptyTitle: string;
+    reviewsEmptyText: string;
+    ctaEyebrow: string;
+    ctaHeadline: string;
+    ctaSubtext: string;
+    ctaCallPrefix: string;
+    ctaRegisterLabel: string;
+  };
+  footer: {
+    exploreHeading: string;
+    portalHeading: string;
+    contactHeading: string;
+    copyrightText: string;
+    note: string;
   };
   homeSections: HomeSectionConfig[];
   plans: MembershipPlan[];

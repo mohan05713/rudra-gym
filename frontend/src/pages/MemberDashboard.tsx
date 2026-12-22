@@ -434,7 +434,7 @@ export function MemberDashboard() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`btn-press flex min-h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2 text-left text-sm font-medium ${
                     activeTab === tab.id
-                      ? 'bg-[var(--color-primary)] text-slate-950 font-bold'
+                      ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)] font-bold'
                       : 'text-[var(--color-muted)] hover:bg-white/5 hover:text-white'
                   }`}
                 >
@@ -499,7 +499,7 @@ export function MemberDashboard() {
                       <button
                         type="button"
                         onClick={() => setActiveTab('metrics')}
-                        className="btn-press min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-slate-950"
+                        className="btn-press min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-[var(--color-on-primary)]"
                       >
                         Log Weight &amp; BMI
                       </button>
@@ -595,7 +595,7 @@ export function MemberDashboard() {
                     <div className="sm:col-span-2">
                       <button
                         type="submit"
-                        className="btn-press min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-6 py-2.5 text-sm font-bold text-slate-950"
+                        className="btn-press min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-6 py-2.5 text-sm font-bold text-[var(--color-on-primary)]"
                       >
                         Save Profile
                       </button>
@@ -679,7 +679,7 @@ export function MemberDashboard() {
                       />
                       <button
                         type="submit"
-                        className="btn-press min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-5 py-2 text-sm font-bold text-slate-950"
+                        className="btn-press min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-5 py-2 text-sm font-bold text-[var(--color-on-primary)]"
                       >
                         Log Measurement
                       </button>
@@ -697,13 +697,13 @@ export function MemberDashboard() {
                             <YAxis stroke="#94A3B8" fontSize={12} />
                             <Tooltip
                               contentStyle={{
-                                backgroundColor: '#111622',
-                                border: '1px solid rgba(255,255,255,0.12)',
+                                backgroundColor: '#0B101A',
+                                border: '1px solid rgba(148,163,184,0.2)',
                                 borderRadius: '12px',
                               }}
                             />
-                            <Line type="monotone" dataKey="weightKg" name="Weight (kg)" stroke="#F97316" strokeWidth={2} />
-                            <Line type="monotone" dataKey="bmi" name="BMI" stroke="#22C55E" strokeWidth={2} />
+                            <Line type="monotone" dataKey="weightKg" name="Weight (kg)" stroke="#3B82F6" strokeWidth={2} />
+                            <Line type="monotone" dataKey="bmi" name="BMI" stroke="#38BDF8" strokeWidth={2} />
                           </LineChart>
                         </ResponsiveContainer>
                       </div>
@@ -812,7 +812,7 @@ export function MemberDashboard() {
                           <button
                             type="button"
                             onClick={() => handlePurchasePlan(plan.id)}
-                            className="btn-press mt-5 min-h-11 w-full cursor-pointer rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-slate-950"
+                            className="btn-press mt-5 min-h-11 w-full cursor-pointer rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-[var(--color-on-primary)]"
                           >
                             {activeSub ? `Renew ${plan.label}` : `Buy ${plan.label}`}
                           </button>
@@ -970,7 +970,7 @@ export function MemberDashboard() {
 
                   <button
                     type="submit"
-                    className="btn-press min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-6 py-2.5 text-sm font-bold text-slate-950"
+                    className="btn-press min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-6 py-2.5 text-sm font-bold text-[var(--color-on-primary)]"
                   >
                     Encrypt &amp; Save Medical Record
                   </button>
@@ -1014,7 +1014,7 @@ export function MemberDashboard() {
                     />
                     <button
                       type="submit"
-                      className="btn-press mt-4 min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-5 py-2 text-sm font-bold text-slate-950"
+                      className="btn-press mt-4 min-h-11 cursor-pointer rounded-xl bg-[var(--color-primary)] px-5 py-2 text-sm font-bold text-[var(--color-on-primary)]"
                     >
                       Submit Review
                     </button>
@@ -1134,7 +1134,7 @@ export function MemberDashboard() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="btn-press mt-4 inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-slate-950"
+                  className="btn-press mt-4 inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-[var(--color-on-primary)]"
                 >
                   <Printer className="h-4 w-4" />
                   <span>Print / Save PDF Receipt</span>

@@ -46,7 +46,7 @@ export function TrainersPage() {
                 <div className="mt-5 flex flex-wrap gap-2.5">
                   <Link
                     to="/contact"
-                    className="btn-press inline-flex min-h-10 items-center justify-center rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-slate-950 hover:bg-[var(--color-primary-hover)]"
+                    className="btn-press inline-flex min-h-10 items-center justify-center rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
                   >
                     Enquire About Coaching
                   </Link>

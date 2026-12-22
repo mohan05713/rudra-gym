@@ -218,7 +218,7 @@ export function ContactPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="btn-press mt-6 inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-6 py-3 text-sm font-bold text-slate-950 hover:bg-[var(--color-primary-hover)] disabled:opacity-60 sm:w-auto"
+                className="btn-press mt-6 inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-6 py-3 text-sm font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-60 sm:w-auto"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
                 <span>{submitting ? 'Sending...' : 'Send Inquiry'}</span>

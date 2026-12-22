@@ -21,35 +21,55 @@ interface PublicSiteResponse {
   reviews?: MemberReview[];
 }
 
+export function mergeSiteConfig(base: SiteConfig, patch?: Partial<SiteConfig> | null): SiteConfig {
+  if (!patch) return base;
+  return {
+    ...base,
+    ...patch,
+    theme: { ...base.theme, ...(patch.theme ?? {}) },
+    motion: { ...base.motion, ...(patch.motion ?? {}) },
+    contact: {
+      ...base.contact,
+      ...(patch.contact ?? {}),
+      hours: { ...base.contact.hours, ...(patch.contact?.hours ?? {}) },
+    },
+    socialLinks: { ...base.socialLinks, ...(patch.socialLinks ?? {}) },
+    hero: { ...base.hero, ...(patch.hero ?? {}) },
+    about: { ...base.about, ...(patch.about ?? {}) },
+    homeCopy: { ...base.homeCopy, ...(patch.homeCopy ?? {}) },
+    footer: { ...base.footer, ...(patch.footer ?? {}) },
+    navigation: patch.navigation && patch.navigation.length > 0 ? patch.navigation : base.navigation,
+    homeSections:
+      patch.homeSections && patch.homeSections.length > 0 ? patch.homeSections : base.homeSections,
+  };
+}
+
 export function SiteConfigProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<SiteConfig>(defaultSiteConfig);
 
-  // Sync live published config & records from backend when available
   useEffect(() => {
     let active = true;
     apiRequest<PublicSiteResponse>('/public/site-config')
       .then((res) => {
         if (!active) return;
-        setConfig((prev) => ({
-          ...prev,
-          ...(res.config ?? {}),
-          theme: { ...prev.theme, ...(res.config?.theme ?? {}) },
-          contact: { ...prev.contact, ...(res.config?.contact ?? {}) },
-          hero: { ...prev.hero, ...(res.config?.hero ?? {}) },
-          about: { ...prev.about, ...(res.config?.about ?? {}) },
-          plans: res.plans && res.plans.length > 0 ? res.plans : prev.plans,
-          trainers: res.trainers && res.trainers.length > 0 ? res.trainers : prev.trainers,
-          achievements: res.achievements
-            ? res.achievements.map((a) => ({
-                ...a,
-                date: a.date ?? (a.eventDate ? a.eventDate.slice(0, 10) : ''),
-              }))
-            : prev.achievements,
-          reviews: res.reviews ?? prev.reviews,
-        }));
+        setConfig((prev) => {
+          const merged = mergeSiteConfig(prev, res.config);
+          return {
+            ...merged,
+            plans: res.plans && res.plans.length > 0 ? res.plans : prev.plans,
+            trainers: res.trainers && res.trainers.length > 0 ? res.trainers : prev.trainers,
+            achievements: res.achievements
+              ? res.achievements.map((a) => ({
+                  ...a,
+                  date: a.date ?? (a.eventDate ? a.eventDate.slice(0, 10) : ''),
+                }))
+              : prev.achievements,
+            reviews: res.reviews ?? prev.reviews,
+          };
+        });
       })
       .catch(() => {
-        // Backend offline in standalone frontend mode — safely keep defaultSiteConfig
+        // Standalone frontend fallback
       });
     return () => {
       active = false;
@@ -58,9 +78,10 @@ export function SiteConfigProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement;
-    const { theme } = config;
+    const { theme, motion } = config;
     root.style.setProperty('--color-primary', theme.primary);
     root.style.setProperty('--color-primary-hover', theme.primaryHover);
+    root.style.setProperty('--color-on-primary', theme.onPrimary || '#FFFFFF');
     root.style.setProperty('--color-secondary', theme.secondary);
     root.style.setProperty('--color-accent', theme.accent);
     root.style.setProperty('--color-bg', theme.background);
@@ -71,6 +92,29 @@ export function SiteConfigProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--color-border', theme.border);
     root.style.setProperty('--font-heading', theme.headingFont);
     root.style.setProperty('--font-body', theme.bodyFont);
+    root.style.setProperty('--font-size-base', `${theme.baseFontSize || 16}px`);
+    root.style.setProperty('--heading-tracking', theme.headingTracking || '-0.02em');
+
+    // Apply live animation settings
+    const speedMs = motion.speed === 'fast' ? '160ms' : motion.speed === 'relaxed' ? '420ms' : '280ms';
+    root.style.setProperty('--motion-duration', speedMs);
+    root.style.setProperty('--motion-press-scale', motion.pressFeedback ? '0.97' : '1');
+    root.dataset.motion = motion.enabled ? 'on' : 'none';
+    root.dataset.entrance = motion.entrance;
+    root.dataset.hoverLift = motion.hoverLift ? 'true' : 'false';
+    root.dataset.smoothScroll = motion.smoothScroll ? 'true' : 'false';
+
+    // Sync browser tab title & favicon
+    document.title = `${config.brandName} | ${config.tagline}`;
+    if (config.faviconUrl) {
+      let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = config.faviconUrl;
+    }
   }, [config]);
 
   return (

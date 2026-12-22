@@ -1,31 +1,39 @@
 :root {
-  /* Brand & Semantic Color Tokens (Overridden dynamically by Super Admin Theme) */
-  --color-primary: #f97316;
-  --color-primary-hover: #ea580c;
-  --color-secondary: #fb923c;
-  --color-accent: #22c55e;
-  --color-bg: #090c12;
-  --color-surface: #111622;
-  --color-surface-elevated: #171e2e;
+  /* Brand & Semantic Color Tokens — Blue & Black Default (Live-editable by Super Admin) */
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-on-primary: #ffffff;
+  --color-secondary: #60a5fa;
+  --color-accent: #38bdf8;
+  --color-bg: #05070b;
+  --color-surface: #0b101a;
+  --color-surface-elevated: #111827;
   --color-text: #f8fafc;
   --color-muted: #94a3b8;
-  --color-border: rgba(255, 255, 255, 0.1);
+  --color-border: rgba(148, 163, 184, 0.16);
   --color-success: #22c55e;
   --color-warning: #f59e0b;
   --color-danger: #ef4444;
 
-  /* Typography */
+  /* Typography (Live-editable by Super Admin) */
   --font-heading: 'Barlow Condensed', system-ui, -apple-system, sans-serif;
   --font-body: 'Barlow', system-ui, -apple-system, sans-serif;
+  --font-size-base: 16px;
+  --heading-tracking: -0.02em;
+  --heading-scale: 1;
 
-  /* Motion Curves (Emil Kowalski design engineering tokens) */
+  /* Motion & Animation Tokens (Live-editable by Super Admin) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-duration: 280ms;
+  --motion-distance: 10px;
+  --motion-press-scale: 0.97;
+  --motion-hover-lift: -2px;
 
   /* Radii & Shadows */
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1.25rem;
-  --shadow-card: 0 18px 40px -24px rgba(0, 0, 0, 0.75);
+  --shadow-card: 0 18px 40px -24px rgba(0, 0, 0, 0.85);
 }

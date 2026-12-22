@@ -124,7 +124,7 @@ export function LoginPage() {
                       />
                       <button
                         type="submit"
-                        className="btn-press inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-bold text-slate-950"
+                        className="btn-press inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-bold text-[var(--color-on-primary)]"
                       >
                         Send Reset Link
                       </button>
@@ -163,7 +163,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="btn-press inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 py-3 text-sm font-bold text-slate-950 hover:bg-[var(--color-primary-hover)] disabled:opacity-60"
+            className="btn-press inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 py-3 text-sm font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-60"
           >
             <LogIn className="h-4 w-4" aria-hidden="true" />
             <span>{submitting ? 'Signing in...' : 'Sign In'}</span>

@@ -58,7 +58,7 @@ export function AchievementsPage() {
                     onClick={() => setSelectedCategory(category)}
                     className={`btn-press min-h-10 cursor-pointer rounded-xl px-4 py-2 text-xs font-bold tracking-wide uppercase ${
                       selectedCategory === category
-                        ? 'bg-[var(--color-primary)] text-slate-950'
+                        ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
                         : 'border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-white'
                     }`}
                   >
@@ -146,7 +146,7 @@ export function AchievementsPage() {
                     setSelectedCategory('All');
                     setSearchQuery('');
                   }}
-                  className="btn-press mt-4 inline-flex min-h-10 cursor-pointer items-center rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-slate-950"
+                  className="btn-press mt-4 inline-flex min-h-10 cursor-pointer items-center rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-[var(--color-on-primary)]"
                 >
                   Reset Filters
                 </button>
@@ -171,7 +171,7 @@ export function AchievementsPage() {
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <Link
                   to="/trainers"
-                  className="btn-press inline-flex min-h-11 items-center rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[var(--color-primary-hover)]"
+                  className="btn-press inline-flex min-h-11 items-center rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-sm font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
                 >
                   Meet Coach Ajay
                 </Link>
@@ -249,7 +249,7 @@ export function AchievementsPage() {
                     href={activeAchievement.certificateUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-press mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-slate-950"
+                    className="btn-press mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-[var(--color-on-primary)]"
                   >
                     <span>Open Certificate</span>
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

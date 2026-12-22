@@ -1,4 +1,5 @@
 import { ExpenseCategory, Role } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -88,14 +89,15 @@ adminRouter.get('/overview', requireRoles(...staffRoles), async (_req, res, next
 });
 
 // ---------------------------------------------------------------------------
-// Members Management
+// Members & Users Management (Full Super Admin CRUD)
 // ---------------------------------------------------------------------------
 adminRouter.get('/members', requireRoles(...staffRoles), async (req, res, next) => {
   try {
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const includeAll = req.query.scope === 'all' && req.user!.role === Role.SUPER_ADMIN;
     const members = await prisma.user.findMany({
       where: {
-        role: Role.MEMBER,
+        ...(includeAll ? {} : { role: Role.MEMBER }),
         ...(search
           ? {
               OR: [
@@ -108,10 +110,12 @@ adminRouter.get('/members', requireRoles(...staffRoles), async (req, res, next) 
       },
       select: {
         id: true,
+        role: true,
         fullName: true,
         email: true,
         phone: true,
         dateOfBirth: true,
+        address: true,
         isActive: true,
         profileImageUrl: true,
         createdAt: true,
@@ -134,11 +138,167 @@ adminRouter.get('/members', requireRoles(...staffRoles), async (req, res, next) 
   }
 });
 
+const adminCreateUserSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(150),
+  phone: z.string().trim().min(8).max(15),
+  role: z.nativeEnum(Role).default(Role.MEMBER),
+  dateOfBirth: z.string().optional().nullable(),
+  address: z.string().trim().max(300).optional().nullable(),
+  isActive: z.boolean().optional().default(true),
+  password: z.string().min(8).max(128),
+});
+
+adminRouter.post('/members', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
+  try {
+    const data = adminCreateUserSchema.parse(req.body);
+    const passwordHash = await bcrypt.hash(data.password, 12);
+    const created = await prisma.user.create({
+      data: {
+        fullName: data.fullName,
+        email: data.email.toLowerCase(),
+        phone: data.phone,
+        role: data.role,
+        dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null,
+        address: data.address ?? null,
+        isActive: data.isActive,
+        passwordHash,
+      },
+      select: {
+        id: true,
+        role: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        dateOfBirth: true,
+        address: true,
+        isActive: true,
+        profileImageUrl: true,
+        createdAt: true,
+      },
+    });
+    await logAudit({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      action: 'USER_CREATED_BY_ADMIN',
+      entityType: 'User',
+      entityId: created.id,
+      metadata: { role: created.role, email: created.email },
+      ipAddress: req.ip,
+    });
+    res.status(201).json({ member: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const adminUpdateUserSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  email: z.string().trim().email().max(150).optional(),
+  phone: z.string().trim().min(8).max(15).optional(),
+  role: z.nativeEnum(Role).optional(),
+  dateOfBirth: z.string().optional().nullable(),
+  address: z.string().trim().max(300).optional().nullable(),
+  profileImageUrl: z.string().trim().max(500).optional().nullable(),
+  isActive: z.boolean().optional(),
+  newPassword: z.string().min(8).max(128).optional().or(z.literal('')),
+});
+
+adminRouter.put('/members/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const data = adminUpdateUserSchema.parse(req.body);
+
+    if (id === req.user!.id) {
+      if (data.role && data.role !== Role.SUPER_ADMIN) {
+        throw new HttpError(400, 'You cannot remove your own SUPER_ADMIN role.');
+      }
+      if (data.isActive === false) {
+        throw new HttpError(400, 'You cannot deactivate your own account.');
+      }
+    }
+
+    const updatePayload: Record<string, unknown> = {};
+    if (data.fullName !== undefined) updatePayload.fullName = data.fullName;
+    if (data.email !== undefined) updatePayload.email = data.email.toLowerCase();
+    if (data.phone !== undefined) updatePayload.phone = data.phone;
+    if (data.role !== undefined) updatePayload.role = data.role;
+    if (data.address !== undefined) updatePayload.address = data.address ?? null;
+    if (data.profileImageUrl !== undefined) updatePayload.profileImageUrl = data.profileImageUrl || null;
+    if (data.isActive !== undefined) updatePayload.isActive = data.isActive;
+    if (data.dateOfBirth !== undefined) {
+      updatePayload.dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
+    }
+    if (data.newPassword && data.newPassword.length >= 8) {
+      updatePayload.passwordHash = await bcrypt.hash(data.newPassword, 12);
+    }
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data: updatePayload,
+      select: {
+        id: true,
+        role: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        dateOfBirth: true,
+        address: true,
+        isActive: true,
+        profileImageUrl: true,
+      },
+    });
+
+    await logAudit({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      action: 'USER_UPDATED_BY_ADMIN',
+      entityType: 'User',
+      entityId: updated.id,
+      metadata: {
+        role: updated.role,
+        isActive: updated.isActive,
+        passwordReset: Boolean(data.newPassword),
+      },
+      ipAddress: req.ip,
+    });
+
+    res.json({ member: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.delete('/members/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    if (id === req.user!.id) {
+      throw new HttpError(400, 'You cannot delete your own SUPER_ADMIN account.');
+    }
+    await prisma.user.delete({ where: { id } });
+    await logAudit({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      action: 'USER_DELETED_BY_ADMIN',
+      entityType: 'User',
+      entityId: id,
+      ipAddress: req.ip,
+    });
+    res.json({ message: 'User deleted successfully.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
 adminRouter.patch('/members/:id/status', requireRoles(...managerAndAbove), async (req, res, next) => {
   try {
+    const id = String(req.params.id);
     const { isActive } = z.object({ isActive: z.boolean() }).parse(req.body);
+    if (id === req.user!.id && !isActive) {
+      throw new HttpError(400, 'You cannot deactivate your own account.');
+    }
     const updated = await prisma.user.update({
-      where: { id: req.params.id },
+      where: { id },
       data: { isActive },
       select: { id: true, fullName: true, isActive: true },
     });

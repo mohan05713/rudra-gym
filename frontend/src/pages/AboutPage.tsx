@@ -30,7 +30,7 @@ export function AboutPage() {
 
           <div className="space-y-6 lg:col-span-6">
             <h2 className="font-display text-3xl font-bold uppercase sm:text-4xl">
-              Our Training Philosophy
+              {config.about.philosophyHeading}
             </h2>
             <p className="text-base text-[var(--color-muted)]">{config.about.mission}</p>
 
@@ -107,7 +107,7 @@ export function AboutPage() {
         <div className="mt-10 flex flex-wrap gap-3">
           <Link
             to="/plans"
-            className="btn-press inline-flex min-h-11 items-center rounded-xl bg-[var(--color-primary)] px-6 py-2.5 text-sm font-bold text-slate-950 hover:bg-[var(--color-primary-hover)]"
+            className="btn-press inline-flex min-h-11 items-center rounded-xl bg-[var(--color-primary)] px-6 py-2.5 text-sm font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
           >
             View Membership Plans
           </Link>
