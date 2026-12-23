@@ -1,6 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import {
   Activity,
+  Apple,
   Bell,
   Camera,
   CreditCard,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CartesianGrid,
   Line,
@@ -26,9 +27,13 @@ import {
   YAxis,
 } from 'recharts';
 import { toast } from 'sonner';
+import { AutopayPanel } from '../components/member/AutopayPanel';
+import { MemberPlansPanel } from '../components/member/MemberPlansPanel';
+import { VerificationPanel } from '../components/member/VerificationPanel';
 import { useAuth } from '../context/useAuth';
 import { useSiteConfig } from '../context/useSiteConfig';
 import { apiRequest } from '../services/api';
+import { loadRazorpayScript } from '../services/razorpay';
 import type { BodyMetricEntry, MedicalRecordData } from '../types/auth';
 import type { MembershipPlan } from '../types/site';
 
@@ -37,6 +42,7 @@ type MemberTab =
   | 'profile'
   | 'metrics'
   | 'membership'
+  | 'plans'
   | 'payments'
   | 'medical'
   | 'reviews'
@@ -94,31 +100,22 @@ const EMPTY_MEDICAL: MedicalRecordData = {
   updatedAt: null,
 };
 
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
-  }
-}
-
-function loadRazorpayScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (window.Razorpay) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
-
 export function MemberDashboard() {
   const { user, logout, refreshUser } = useAuth();
   const { config } = useSiteConfig();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<MemberTab>('overview');
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const preselectedPlanId = searchParams.get('plan');
+  const [activeTab, setActiveTab] = useState<MemberTab>(
+    requestedTab &&
+      ['overview', 'profile', 'metrics', 'membership', 'plans', 'payments', 'medical', 'reviews', 'notifications'].includes(
+        requestedTab,
+      )
+      ? (requestedTab as MemberTab)
+      : 'overview',
+  );
+  const [payingPlanId, setPayingPlanId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [subscriptions, setSubscriptions] = useState<SubscriptionRecord[]>([]);
@@ -148,7 +145,7 @@ export function MemberDashboard() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [subRes, payRes, metRes, medRes, revRes, notRes] = await Promise.all([
+      const [subRes, payRes, metRes, medRes, revRes, notRes] = await Promise.allSettled([
         apiRequest<{ subscriptions: SubscriptionRecord[] }>('/member/memberships'),
         apiRequest<{ payments: PaymentRecord[] }>('/member/payments'),
         apiRequest<{ metrics: BodyMetricEntry[] }>('/member/metrics'),
@@ -156,14 +153,25 @@ export function MemberDashboard() {
         apiRequest<{ reviews: ReviewRecord[] }>('/member/reviews'),
         apiRequest<{ notifications: NotificationRecord[] }>('/member/notifications'),
       ]);
-      setSubscriptions(subRes.subscriptions);
-      setPayments(payRes.payments);
-      setMetrics(metRes.metrics);
-      setMedical(medRes.medical);
-      setReviews(revRes.reviews);
-      setNotifications(notRes.notifications);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load member dashboard data.');
+      if (subRes.status === 'fulfilled') setSubscriptions(subRes.value.subscriptions ?? []);
+      if (payRes.status === 'fulfilled') setPayments(payRes.value.payments ?? []);
+      if (metRes.status === 'fulfilled') setMetrics(metRes.value.metrics ?? []);
+      if (medRes.status === 'fulfilled' && medRes.value.medical) setMedical(medRes.value.medical);
+      if (revRes.status === 'fulfilled') setReviews(revRes.value.reviews ?? []);
+      if (notRes.status === 'fulfilled') setNotifications(notRes.value.notifications ?? []);
+      const failed = [subRes, payRes, metRes, medRes, revRes, notRes].filter(
+        (r) => r.status === 'rejected',
+      );
+      if (failed.length === 6) {
+        const first = failed[0] as PromiseRejectedResult;
+        toast.error(
+          first.reason instanceof Error
+            ? first.reason.message
+            : 'Failed to load member dashboard data.',
+        );
+      } else if (failed.length > 0) {
+        toast.error('Some dashboard sections could not be loaded. Please refresh to retry.');
+      }
     } finally {
       setLoading(false);
     }
@@ -204,12 +212,17 @@ export function MemberDashboard() {
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
+    const normalizedPhone = phone.replace(/[\s-]/g, '');
+    if (!/^\+?[0-9]{8,15}$/.test(normalizedPhone)) {
+      toast.error('Enter a valid phone number (digits only, optional +).');
+      return;
+    }
     try {
       await apiRequest('/member/profile', {
         method: 'PUT',
         body: JSON.stringify({
           fullName: fullName.trim(),
-          phone: phone.trim(),
+          phone: normalizedPhone,
           dateOfBirth: dob || null,
           address: address.trim() || null,
         }),
@@ -287,6 +300,8 @@ export function MemberDashboard() {
   };
 
   const handlePurchasePlan = async (planId: string) => {
+    if (payingPlanId) return; // prevent duplicate orders from double-clicks
+    setPayingPlanId(planId);
     try {
       const order = await apiRequest<{
         orderId: string;
@@ -299,9 +314,16 @@ export function MemberDashboard() {
         body: JSON.stringify({ planId }),
       });
 
+      if (!order.orderId || !order.keyId || !order.amount || !order.currency) {
+        toast.error('Payment could not be started. Please contact the gym front desk.');
+        setPayingPlanId(null);
+        return;
+      }
+
       const ok = await loadRazorpayScript();
       if (!ok || !window.Razorpay) {
-        toast.error('Could not load Razorpay Checkout script.');
+        toast.error('Could not load Razorpay Checkout. Check your connection and try again.');
+        setPayingPlanId(null);
         return;
       }
 
@@ -318,6 +340,12 @@ export function MemberDashboard() {
           contact: user?.phone,
         },
         theme: { color: config.theme.primary },
+        modal: {
+          ondismiss: () => {
+            setPayingPlanId(null);
+            toast.info('Payment cancelled. No amount was charged.');
+          },
+        },
         handler: async (response: {
           razorpay_order_id: string;
           razorpay_payment_id: string;
@@ -326,19 +354,32 @@ export function MemberDashboard() {
           try {
             await apiRequest('/payments/verify', {
               method: 'POST',
-              body: JSON.stringify(response),
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
             });
             toast.success('Payment verified! Membership activated.');
             loadData();
           } catch (verifyErr) {
             toast.error(
-              verifyErr instanceof Error ? verifyErr.message : 'Server payment verification failed.',
+              verifyErr instanceof Error
+                ? `Payment received but verification failed: ${verifyErr.message} Please contact the front desk with your payment ID.`
+                : 'Server payment verification failed. Please contact the front desk.',
             );
+          } finally {
+            setPayingPlanId(null);
           }
         },
       });
+      rzp.on('payment.failed', () => {
+        setPayingPlanId(null);
+        toast.error('Payment failed. No amount was charged — please try again.');
+      });
       rzp.open();
     } catch (err) {
+      setPayingPlanId(null);
       toast.error(err instanceof Error ? err.message : 'Could not initiate payment.');
     }
   };
@@ -385,6 +426,7 @@ export function MemberDashboard() {
     { id: 'profile', label: 'Profile', icon: User },
     { id: 'metrics', label: 'BMI & Tracking', icon: Activity },
     { id: 'membership', label: 'Membership', icon: CreditCard },
+    { id: 'plans', label: 'Workout & Diet', icon: Apple },
     { id: 'payments', label: 'Receipts', icon: Printer },
     { id: 'medical', label: 'Medical Info', icon: FileHeart },
     { id: 'reviews', label: 'Reviews', icon: Star },
@@ -446,7 +488,8 @@ export function MemberDashboard() {
           </nav>
         </aside>
 
-        <main className="min-w-0 lg:col-span-9">
+        <main className="min-w-0 space-y-6 lg:col-span-9">
+          {user && <VerificationPanel user={user} onVerified={refreshUser} />}
           {loading ? (
             <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-10 text-center text-sm text-[var(--color-muted)]">
               Loading your dashboard...
@@ -512,6 +555,13 @@ export function MemberDashboard() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => setActiveTab('plans')}
+                        className="btn-press min-h-11 cursor-pointer rounded-xl border border-[var(--color-border)] px-4 py-2 text-sm font-semibold text-white hover:bg-white/5"
+                      >
+                        My Workout &amp; Diet Plans
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setActiveTab('medical')}
                         className="btn-press min-h-11 cursor-pointer rounded-xl border border-[var(--color-border)] px-4 py-2 text-sm font-semibold text-white hover:bg-white/5"
                       >
@@ -540,7 +590,7 @@ export function MemberDashboard() {
                     <label className="btn-press inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-4 py-2 text-xs font-semibold text-white hover:border-[var(--color-primary)]">
                       <Camera className="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
                       <span>Upload Profile Picture</span>
-                      <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+                      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleAvatarUpload} />
                     </label>
                   </div>
 
@@ -798,7 +848,11 @@ export function MemberDashboard() {
                       .map((plan) => (
                         <article
                           key={plan.id}
-                          className="flex flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5"
+                          className={`flex flex-col justify-between rounded-2xl border bg-[var(--color-surface)] p-5 ${
+                            plan.id === preselectedPlanId
+                              ? 'border-[var(--color-primary)]'
+                              : 'border-[var(--color-border)]'
+                          }`}
                         >
                           <div>
                             <h3 className="font-display text-2xl font-bold uppercase">{plan.label}</h3>
@@ -811,16 +865,27 @@ export function MemberDashboard() {
                           </div>
                           <button
                             type="button"
+                            disabled={payingPlanId !== null}
                             onClick={() => handlePurchasePlan(plan.id)}
-                            className="btn-press mt-5 min-h-11 w-full cursor-pointer rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-[var(--color-on-primary)]"
+                            className="btn-press mt-5 min-h-11 w-full cursor-pointer rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-[var(--color-on-primary)] disabled:cursor-not-allowed disabled:opacity-60"
                           >
-                            {activeSub ? `Renew ${plan.label}` : `Buy ${plan.label}`}
+                            {payingPlanId === plan.id
+                              ? 'Opening secure checkout…'
+                              : activeSub
+                                ? `Renew ${plan.label}`
+                                : `Buy ${plan.label}`}
                           </button>
                         </article>
                       ))}
                   </div>
+
+                  {user && (
+                    <AutopayPanel user={user} plans={config.plans} onChanged={loadData} />
+                  )}
                 </div>
               )}
+
+              {activeTab === 'plans' && <MemberPlansPanel />}
 
               {activeTab === 'payments' && (
                 <div className="overflow-x-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]">

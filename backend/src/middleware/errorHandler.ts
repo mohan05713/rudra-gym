@@ -25,10 +25,26 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     return;
   }
 
+  const multerErr = err as { name?: string; code?: string };
+  if (multerErr?.name === 'MulterError') {
+    res.status(400).json({
+      error: multerErr.code === 'LIMIT_FILE_SIZE' ? 'Uploaded file is too large.' : 'Invalid file upload.',
+    });
+    return;
+  }
+  if (err instanceof SyntaxError && 'body' in err) {
+    res.status(400).json({ error: 'Request body must be valid JSON.' });
+    return;
+  }
+
   const maybePrisma = err as { code?: string; meta?: { target?: string[] } };
   if (maybePrisma?.code === 'P2002') {
     const fields = maybePrisma.meta?.target?.join(', ') ?? 'field';
     res.status(409).json({ error: `A record with this ${fields} already exists.` });
+    return;
+  }
+  if (maybePrisma?.code === 'P2003') {
+    res.status(400).json({ error: 'A referenced record does not exist.' });
     return;
   }
   if (maybePrisma?.code === 'P2025') {

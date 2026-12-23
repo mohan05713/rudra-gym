@@ -1,11 +1,11 @@
 import { MessageCircle } from 'lucide-react';
 import { useSiteConfig } from '../../context/useSiteConfig';
+import { whatsappUrl } from '../../utils/links';
 
 export function FloatingWhatsApp() {
   const { config } = useSiteConfig();
-  const url = `https://wa.me/${config.contact.whatsappNumber}?text=${encodeURIComponent(
-    config.contact.whatsappPrefill,
-  )}`;
+  const url = whatsappUrl(config.contact.whatsappNumber, config.contact.whatsappPrefill);
+  if (!url) return null;
 
   return (
     <a

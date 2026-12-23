@@ -38,6 +38,7 @@ export const defaultSiteConfig: SiteConfig = {
   contact: {
     address: 'First Floor, HDFC Bank, Somarasampettai, Vayalur Road, Trichy, Tamil Nadu, India.',
     city: 'Trichy, Tamil Nadu',
+    email: '',
     phones: ['9384722040', '8056610696'],
     whatsappNumber: '919384722040',
     whatsappLabel: 'WhatsApp Coach',
@@ -46,7 +47,9 @@ export const defaultSiteConfig: SiteConfig = {
     coachName: 'Ajay',
     hours: {
       weekdays: 'Mon – Sat: 5:30 AM – 9:30 PM',
+      saturday: '',
       sunday: 'Sunday: Contact gym for hours',
+      note: '',
     },
     mapsQueryUrl:
       'https://www.google.com/maps/search/?api=1&query=HDFC+Bank+Somarasampettai+Vayalur+Road+Trichy+Tamil+Nadu',
@@ -55,6 +58,7 @@ export const defaultSiteConfig: SiteConfig = {
     instagram: '',
     youtube: '',
     facebook: '',
+    twitter: '',
   },
   navigation: [
     { label: 'Home', path: '/', visible: true },
@@ -245,6 +249,42 @@ export const defaultSiteConfig: SiteConfig = {
   ],
   achievements: [],
   reviews: [],
+  offers: [],
+  // Starter policy text — the Super Admin edits these in Website Builder
+  // > Policies and must review them against the gym's actual rules
+  // before launch. Plain text only; blank lines separate paragraphs.
+  policies: {
+    terms: {
+      title: 'Terms & Conditions',
+      body: [
+        'Membership is personal and non-transferable. Members must use the gym equipment safely and follow staff instructions at all times.',
+        'Membership fees are payable in advance for the chosen plan duration. Access is provided for the paid period shown in your member dashboard.',
+        'The gym may update timings, class schedules, or these terms. Current gym hours and announcements are shown on this website.',
+        'Members are responsible for informing the gym of any medical condition that may affect safe training. Training is at the member\'s own risk.',
+        'For questions about these terms, contact the gym using the phone or WhatsApp number on the Contact page.',
+      ].join('\n\n'),
+    },
+    privacy: {
+      title: 'Privacy Policy',
+      body: [
+        'We collect the details you provide at registration (name, phone, email, date of birth) to manage your membership, payments, and expiry reminders.',
+        'Medical information you choose to share is kept private, is visible only to authorised gym staff, and is never sold or shared for marketing.',
+        'We may send membership updates, payment confirmations, and expiry reminders by email and WhatsApp to the contact details you registered with.',
+        'Payments are processed by Razorpay; the gym does not store your card or UPI credentials.',
+        'To access, correct, or delete your personal data, contact the gym using the details on the Contact page.',
+      ].join('\n\n'),
+    },
+    refund: {
+      title: 'Refund & Cancellation Policy',
+      body: [
+        'Please confirm the plan, duration, and fee before paying. Membership fees once paid are generally non-refundable.',
+        'If you were charged twice for the same membership, or a payment succeeded but your membership was not activated, contact the gym with your payment reference and we will correct it or refund the duplicate charge.',
+        'Approved refunds for online payments are returned to the original payment method through Razorpay and may take several working days to reflect, depending on your bank.',
+        'Autopay can be cancelled anytime from your member dashboard; your already-paid period stays active until its expiry date.',
+        'For any refund request, contact the gym using the phone or WhatsApp number on the Contact page.',
+      ].join('\n\n'),
+    },
+  },
   footerNote:
     'Rudra Gym — First Floor, HDFC Bank, Somarasampettai, Vayalur Road, Trichy, Tamil Nadu, India.',
 };

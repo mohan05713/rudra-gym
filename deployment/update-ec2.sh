@@ -41,29 +41,35 @@ fi
 echo "==> Installing & rebuilding backend..."
 cd "${APP_DIR}/backend"
 if [[ -f package-lock.json ]]; then
-  npm ci || npm install
+  npm ci
 else
   npm install
 fi
 npx prisma generate
-if [[ -d prisma/migrations && "$(ls -A prisma/migrations 2>/dev/null)" ]]; then
-  npx prisma migrate deploy
-else
-  npx prisma db push
+if [[ -x "${APP_DIR}/deployment/backup-db.sh" ]]; then
+  echo "==> Backing up database before schema update..."
+  "${APP_DIR}/deployment/backup-db.sh" || echo "WARNING: pre-update backup failed - continuing"
 fi
+# No baseline migration exists yet (EC2 DB was created with db push; the
+# migrations/ folder holds additive-only changes). migrate deploy would fail
+# on fresh DBs and on DBs already db-pushed. Use db push until a baseline
+# migration is created and resolved as applied on EC2.
+npx prisma db push
 npm run build
 npx tsx scripts/migrate-theme-blue.ts || true
-pm2 startOrReload "${APP_DIR}/deployment/ecosystem.config.cjs" --update-env
-pm2 save
 
 echo "==> Installing & rebuilding frontend..."
 cd "${APP_DIR}/frontend"
 if [[ -f package-lock.json ]]; then
-  npm ci || npm install
+  npm ci
 else
   npm install
 fi
 npm run build
+
+echo "==> Restarting backend (after both builds succeeded)..."
+pm2 startOrReload "${APP_DIR}/deployment/ecosystem.config.cjs" --update-env
+pm2 save
 
 # Ensure Nginx points to the active APP_DIR dist and disables caching of index.html
 if [[ -f /etc/nginx/sites-available/rudra-gym ]]; then

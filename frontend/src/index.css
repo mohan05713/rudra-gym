@@ -155,6 +155,115 @@ html[data-motion='none'] .animate-enter {
   transform: none;
 }
 
+/* Scroll reveal (IntersectionObserver adds .is-visible once; see Reveal.tsx).
+   Transform/opacity only so it stays on the compositor on mobile. */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 560ms var(--ease-out),
+    transform 560ms var(--ease-out);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Never leave content hidden: admin motion off, or printing. */
+html[data-motion='none'] .reveal {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+@media print {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .ticker {
+    display: none;
+  }
+}
+
+/* Slow, subtle hero image drift. Transform only; no layout/paint cost. */
+@keyframes heroDrift {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.1);
+  }
+}
+
+.hero-drift {
+  animation: heroDrift 22s ease-in-out infinite alternate;
+}
+
+html[data-motion='none'] .hero-drift {
+  animation: none;
+}
+
+/* Info ticker under the hero. The track holds two copies of the list and
+   translates by exactly one copy width for a seamless loop. */
+@keyframes tickerScroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.ticker-track {
+  animation: tickerScroll 36s linear infinite;
+}
+
+.ticker:hover .ticker-track {
+  animation-play-state: paused;
+}
+
+html[data-motion='none'] .ticker-track {
+  animation: none;
+}
+
+/* Gentle image zoom inside overflow-hidden cards (pointer devices only). */
+.img-zoom {
+  transition: transform 480ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .img-zoom {
+    transform: scale(1.045);
+  }
+}
+
+html[data-motion='none'] .img-zoom {
+  transition: none;
+}
+
+/* Hero scroll cue: small vertical bob, transform only. */
+@keyframes cueBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(6px);
+  }
+}
+
+.scroll-cue {
+  animation: cueBob 2.2s ease-in-out infinite;
+}
+
+html[data-motion='none'] .scroll-cue {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -166,6 +275,26 @@ html[data-motion='none'] .animate-enter {
 
   .btn-press:active:not(:disabled),
   .card-interactive:hover {
+    transform: none;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .hero-drift,
+  .ticker-track,
+  .scroll-cue {
+    animation: none;
+  }
+
+  .img-zoom {
+    transition: none;
+  }
+
+  .group:hover .img-zoom {
     transform: none;
   }
 }

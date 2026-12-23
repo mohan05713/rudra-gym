@@ -10,7 +10,24 @@ export interface AuthUser {
   address: string | null;
   profileImageUrl: string | null;
   isActive: boolean;
+  /** ISO timestamp when the email was verified, or null if not yet verified. */
+  emailVerifiedAt?: string | null;
+  /** ISO timestamp when the phone was verified via WhatsApp OTP, or null. */
+  phoneVerifiedAt?: string | null;
+  /** Legacy boolean some backend builds return instead of emailVerifiedAt. */
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
   createdAt?: string;
+}
+
+/** True when the account email is verified (accepts both payload shapes). */
+export function isEmailVerified(user: AuthUser | null | undefined): boolean {
+  return Boolean(user && (user.emailVerifiedAt || user.emailVerified));
+}
+
+/** True when the account phone is verified (accepts both payload shapes). */
+export function isPhoneVerified(user: AuthUser | null | undefined): boolean {
+  return Boolean(user && (user.phoneVerifiedAt || user.phoneVerified));
 }
 
 export interface BodyMetricEntry {

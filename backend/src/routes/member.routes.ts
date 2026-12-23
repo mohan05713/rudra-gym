@@ -8,19 +8,24 @@ import { uploadMediaBuffer } from '../services/s3.js';
 import { logMedicalAccess } from '../utils/audit.js';
 import { calculateBmi } from '../utils/bmi.js';
 import { decryptSensitiveText, encryptSensitiveText } from '../utils/encryption.js';
+import { normalizePhoneForStorage, normalizedPhoneSchema } from '../utils/phone.js';
 
 export const memberRouter = Router();
 memberRouter.use(requireAuth);
 
+const AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 5 },
+  fileFilter: (_req, file, cb) => cb(null, AVATAR_MIME_TYPES.has(file.mimetype)),
 });
 
 memberRouter.get('/overview', async (req, res, next) => {
   try {
     const userId = req.user!.id;
-    const [user, activeSub, latestMetric, paymentsCount, unreadNotifications] = await Promise.all([
+    const now = new Date();
+    const [user, currentSub, latestSub, latestMetric, paymentsCount, unreadNotifications] =
+      await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         select: {
@@ -32,14 +37,28 @@ memberRouter.get('/overview', async (req, res, next) => {
           dateOfBirth: true,
           address: true,
           profileImageUrl: true,
+          emailVerifiedAt: true,
+          phoneVerifiedAt: true,
           createdAt: true,
         },
       }),
-      prisma.membershipSubscription.findFirst({
-        where: { userId },
-        orderBy: { expiryDate: 'desc' },
-        include: { plan: true },
-      }),
+        // Current period first (started, not yet expired); a future
+        // stacked renewal must not masquerade as the current plan (H-3).
+        prisma.membershipSubscription.findFirst({
+          where: {
+            userId,
+            status: 'ACTIVE',
+            startDate: { lte: now },
+            expiryDate: { gt: now },
+          },
+          orderBy: { expiryDate: 'desc' },
+          include: { plan: true },
+        }),
+        prisma.membershipSubscription.findFirst({
+          where: { userId },
+          orderBy: { expiryDate: 'desc' },
+          include: { plan: true },
+        }),
       prisma.bodyMetric.findFirst({
         where: { userId },
         orderBy: { recordedAt: 'desc' },
@@ -52,7 +71,7 @@ memberRouter.get('/overview', async (req, res, next) => {
 
     res.json({
       user,
-      membership: activeSub,
+      membership: currentSub ?? latestSub,
       latestMetric,
       verifiedPaymentsCount: paymentsCount,
       unreadNotifications,
@@ -64,19 +83,42 @@ memberRouter.get('/overview', async (req, res, next) => {
 
 const profileUpdateSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
-  phone: z.string().trim().min(8).max(15),
-  dateOfBirth: z.string().optional().nullable(),
+  phone: normalizedPhoneSchema,
+  dateOfBirth: z
+    .string()
+    .refine((v) => {
+      const t = Date.parse(v);
+      return !Number.isNaN(t) && t < Date.now() && t > Date.now() - 110 * 365.25 * 864e5;
+    }, 'Valid date of birth required')
+    .optional()
+    .nullable(),
   address: z.string().trim().max(300).optional().nullable(),
 });
 
 memberRouter.put('/profile', async (req, res, next) => {
   try {
     const data = profileUpdateSchema.parse(req.body);
+    const current = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+      select: { phone: true },
+    });
+    if (!current) throw new HttpError(404, 'User not found.');
+    const phoneChanged = data.phone !== normalizePhoneForStorage(current.phone);
     const updated = await prisma.user.update({
       where: { id: req.user!.id },
       data: {
         fullName: data.fullName,
         phone: data.phone,
+        // A changed number must be re-verified via WhatsApp OTP; any
+        // pending code was bound to the old number.
+        ...(phoneChanged
+          ? {
+              phoneVerifiedAt: null,
+              whatsappOtpHash: null,
+              whatsappOtpExp: null,
+              whatsappOtpAttempts: 0,
+            }
+          : {}),
         dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null,
         address: data.address ?? null,
       },
@@ -89,6 +131,8 @@ memberRouter.put('/profile', async (req, res, next) => {
         dateOfBirth: true,
         address: true,
         profileImageUrl: true,
+        emailVerifiedAt: true,
+        phoneVerifiedAt: true,
       },
     });
     res.json({
@@ -104,9 +148,8 @@ memberRouter.put('/profile', async (req, res, next) => {
 
 memberRouter.post('/avatar', upload.single('file'), async (req, res, next) => {
   try {
-    if (!req.file) throw new HttpError(400, 'Image file is required.');
-    if (!req.file.mimetype.startsWith('image/')) {
-      throw new HttpError(400, 'Profile picture must be an image (JPEG, PNG, or WebP).');
+    if (!req.file) {
+      throw new HttpError(400, 'Profile picture must be a JPEG, PNG, or WebP image (max 5 MB).');
     }
     const uploaded = await uploadMediaBuffer({
       buffer: req.file.buffer,
@@ -324,9 +367,14 @@ memberRouter.get('/receipts/:receiptNumber', async (req, res, next) => {
         subscription: true,
       },
     });
-    if (!payment) throw new HttpError(404, 'Receipt not found.');
-    if (payment.userId !== req.user!.id && req.user!.role !== 'SUPER_ADMIN' && req.user!.role !== 'MANAGER') {
-      throw new HttpError(403, 'Not authorized to view this receipt.');
+    // 404 (not 403) for other members' receipts: do not confirm existence.
+    if (
+      !payment ||
+      (payment.userId !== req.user!.id &&
+        req.user!.role !== 'SUPER_ADMIN' &&
+        req.user!.role !== 'MANAGER')
+    ) {
+      throw new HttpError(404, 'Receipt not found.');
     }
     res.json({ receipt: payment });
   } catch (err) {
@@ -386,11 +434,49 @@ memberRouter.patch('/notifications/:id/read', async (req, res, next) => {
     if (!notification || (notification.userId && notification.userId !== req.user!.id)) {
       throw new HttpError(404, 'Notification not found.');
     }
+    if (!notification.userId) {
+      // Broadcast rows are shared by all members; one member reading it must
+      // not mark it read for everyone. Report read locally, mutate nothing.
+      res.json({ notification: { ...notification, isRead: true, readAt: new Date() } });
+      return;
+    }
     const updated = await prisma.notification.update({
       where: { id: notification.id },
       data: { isRead: true, readAt: new Date() },
     });
     res.json({ notification: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Workout / diet plans assigned by staff. Members only ever see their own.
+memberRouter.get('/plans', async (req, res, next) => {
+  try {
+    const type = req.query.type;
+    const plans = await prisma.memberPlan.findMany({
+      where: {
+        userId: req.user!.id,
+        isActive: true,
+        ...(type === 'WORKOUT' || type === 'DIET' ? { type } : {}),
+      },
+      include: { createdBy: { select: { fullName: true, role: true } } },
+      orderBy: { updatedAt: 'desc' },
+    });
+    res.json({ plans });
+  } catch (err) {
+    next(err);
+  }
+});
+
+memberRouter.get('/plans/:id', async (req, res, next) => {
+  try {
+    const plan = await prisma.memberPlan.findFirst({
+      where: { id: String(req.params.id), userId: req.user!.id, isActive: true },
+      include: { createdBy: { select: { fullName: true, role: true } } },
+    });
+    if (!plan) throw new HttpError(404, 'Plan not found.');
+    res.json({ plan });
   } catch (err) {
     next(err);
   }

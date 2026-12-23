@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/common/PageHeader';
 import { useSiteConfig } from '../context/useSiteConfig';
 import type { CoachAchievement } from '../types/site';
+import { safeExternalUrl } from '../utils/links';
 
 export function AchievementsPage() {
   const { config } = useSiteConfig();
@@ -244,9 +245,9 @@ export function AchievementsPage() {
                   {activeAchievement.description}
                 </p>
 
-                {activeAchievement.certificateUrl && (
+                {safeExternalUrl(activeAchievement.certificateUrl) && (
                   <a
-                    href={activeAchievement.certificateUrl}
+                    href={safeExternalUrl(activeAchievement.certificateUrl)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="btn-press mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-[var(--color-on-primary)]"

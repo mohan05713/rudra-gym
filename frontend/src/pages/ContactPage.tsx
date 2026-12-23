@@ -1,60 +1,120 @@
 import { ExternalLink, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { GymHours } from '../components/common/GymHours';
 import { PageHeader } from '../components/common/PageHeader';
 import { useSiteConfig } from '../context/useSiteConfig';
 import { apiRequest } from '../services/api';
+import { safeExternalUrl, whatsappUrl } from '../utils/links';
 
 export function ContactPage() {
   const { config } = useSiteConfig();
+  const [searchParams] = useSearchParams();
+  // Free-trial CTAs link here with ?intent=free-trial; those submissions go
+  // to the dedicated trial-booking endpoint (admin sees them under Inquiries
+  // as FREE_TRIAL), everything else uses the contact-inquiry endpoint.
+  const isFreeTrial = searchParams.get('intent') === 'free-trial';
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(
+    isFreeTrial
+      ? 'I would like to book a free trial session at Rudra Gym. Please confirm an available date and time.'
+      : '',
+  );
+  const [preferredDate, setPreferredDate] = useState('');
+  const [website, setWebsite] = useState(''); // honeypot, hidden from real users
   const [submitting, setSubmitting] = useState(false);
+  const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !phone.trim() || !message.trim()) {
-      toast.error('Please fill in your name, phone number, and message.');
+    if (!name.trim() || name.trim().length < 2 || !phone.trim()) {
+      toast.error('Please fill in your name and phone number.');
       return;
     }
-    if (!/^[0-9+\-\s]{8,15}$/.test(phone.trim())) {
-      toast.error('Please enter a valid phone number.');
+    const normalizedPhone = phone.replace(/[\s-]/g, '');
+    if (!/^\+?[0-9]{8,15}$/.test(normalizedPhone)) {
+      toast.error('Please enter a valid phone number (digits only, optional +).');
       return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      toast.error('Please enter a valid email address, or leave it blank.');
+      return;
+    }
+    if (!isFreeTrial && message.trim().length < 5) {
+      toast.error('Please add a short message (at least 5 characters).');
+      return;
+    }
+    if (isFreeTrial && preferredDate) {
+      const chosen = new Date(`${preferredDate}T12:00:00`);
+      const now = Date.now();
+      if (Number.isNaN(chosen.getTime()) || chosen.getTime() < now - 864e5 || chosen.getTime() > now + 90 * 864e5) {
+        toast.error('Pick a preferred date within the next 90 days.');
+        return;
+      }
     }
 
     setSubmitting(true);
+    setSubmittedMessage(null);
     try {
-      await apiRequest('/public/contact', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: name.trim(),
-          phone: phone.trim(),
-          email: email.trim(),
-          message: message.trim(),
-        }),
-      });
-      toast.success('Inquiry submitted! Coach Ajay or our team will contact you soon.');
+      const res = isFreeTrial
+        ? await apiRequest<{ message: string }>('/public/trial-booking', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: name.trim(),
+              phone: normalizedPhone,
+              email: email.trim(),
+              preferredDate: preferredDate || null,
+              message: message.trim(),
+              website,
+            }),
+          })
+        : await apiRequest<{ message: string }>('/public/contact', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: name.trim(),
+              phone: normalizedPhone,
+              email: email.trim(),
+              message: message.trim(),
+              website,
+            }),
+          });
+      const success =
+        res.message ||
+        (isFreeTrial
+          ? 'Free trial request received. We will call you to confirm.'
+          : 'Inquiry submitted! Coach Ajay or our team will contact you soon.');
+      toast.success(success);
+      setSubmittedMessage(success);
       setName('');
       setPhone('');
       setEmail('');
-      setMessage('');
+      setPreferredDate('');
+      setMessage(
+        isFreeTrial
+          ? 'I would like to book a free trial session at Rudra Gym. Please confirm an available date and time.'
+          : '',
+      );
     } catch (err) {
       toast.error(
         err instanceof Error
           ? err.message
-          : 'Could not reach server. Please call 9384722040 or tap WhatsApp.',
+          : 'Could not reach server. Please call us or tap WhatsApp.',
       );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const whatsappUrl = `https://wa.me/${config.contact.whatsappNumber}?text=${encodeURIComponent(
-    config.contact.whatsappPrefill,
-  )}`;
+  const [{ today, maxTrialDate }] = useState(() => ({
+    today: new Date().toISOString().slice(0, 10),
+    maxTrialDate: new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10),
+  }));
+  const waUrl = whatsappUrl(config.contact.whatsappNumber, config.contact.whatsappPrefill);
+  const mapsUrl = safeExternalUrl(config.contact.mapsQueryUrl);
 
   return (
     <div>
@@ -78,8 +138,9 @@ export function ContactPage() {
                   <p className="mt-1.5 text-sm text-[var(--color-muted)]">
                     {config.contact.address}
                   </p>
+                  {mapsUrl && (
                   <a
-                    href={config.contact.mapsQueryUrl}
+                    href={mapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="btn-press mt-3 inline-flex min-h-10 items-center gap-1.5 text-xs font-bold tracking-wide text-[var(--color-primary)] uppercase hover:underline"
@@ -87,6 +148,7 @@ export function ContactPage() {
                     <span>Open in Google Maps</span>
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   </a>
+                  )}
                 </div>
               </div>
             </div>
@@ -126,8 +188,9 @@ export function ContactPage() {
               <p className="mt-1 text-sm text-slate-300">
                 Prefer WhatsApp? Send a prefilled message directly to Rudra Gym.
               </p>
+              {waUrl && (
               <a
-                href={whatsappUrl}
+                href={waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-press mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#25D366] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#20bd5a]"
@@ -135,6 +198,7 @@ export function ContactPage() {
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
                 <span>Message on WhatsApp</span>
               </a>
+              )}
             </div>
           </div>
 
@@ -144,10 +208,47 @@ export function ContactPage() {
               noValidate
               className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 sm:p-8"
             >
-              <h2 className="font-display text-3xl font-bold uppercase">Send an Inquiry</h2>
+              <h2 className="font-display text-3xl font-bold uppercase">
+                {isFreeTrial ? 'Book a Free Trial' : 'Send an Inquiry'}
+              </h2>
               <p className="mt-1 text-sm text-[var(--color-muted)]">
-                Ask about timings, membership fees, or personal coaching with Coach Ajay.
+                {isFreeTrial
+                  ? 'Tell us how to reach you and we will confirm your free trial session time.'
+                  : 'Ask about timings, membership fees, or personal coaching with Coach Ajay.'}
               </p>
+              <p className="tabular-nums mt-2 text-xs text-[var(--color-muted)]">
+                <GymHours />
+                {config.contact.email && (
+                  <>
+                    {' · Email: '}
+                    <a href={`mailto:${config.contact.email}`} className="font-semibold text-[var(--color-secondary)] hover:underline">
+                      {config.contact.email}
+                    </a>
+                  </>
+                )}
+              </p>
+
+              {submittedMessage && (
+                <div
+                  role="status"
+                  className="mt-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-sm text-emerald-200"
+                >
+                  {submittedMessage}
+                </div>
+              )}
+
+              {/* Honeypot: hidden from people, bots fill it and get dropped. */}
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor="contact-website">Website</label>
+                <input
+                  id="contact-website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                />
+              </div>
 
               <div className="mt-6 grid gap-4 sm:grid-cols-2">
                 <div>
@@ -158,7 +259,7 @@ export function ContactPage() {
                     id="contact-name"
                     type="text"
                     required
-                    maxLength={100}
+                    maxLength={120}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Your name"
@@ -199,14 +300,39 @@ export function ContactPage() {
                 />
               </div>
 
+              {isFreeTrial && (
+                <div className="mt-4">
+                  <label htmlFor="trial-date" className="block text-sm font-medium text-white">
+                    Preferred Date (Optional)
+                  </label>
+                  <input
+                    id="trial-date"
+                    type="date"
+                    min={today}
+                    max={maxTrialDate}
+                    value={preferredDate}
+                    onChange={(e) => setPreferredDate(e.target.value)}
+                    className="tabular-nums mt-1.5 min-h-11 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3.5 py-2.5 text-white sm:max-w-xs"
+                  />
+                  <p className="mt-1 text-xs text-[var(--color-muted)]">
+                    Pick a day in the next 90 days and we will call to confirm the time.
+                  </p>
+                </div>
+              )}
+
               <div className="mt-4">
                 <label htmlFor="contact-message" className="block text-sm font-medium text-white">
-                  Message <span className="text-[var(--color-primary)]">*</span>
+                  Message{' '}
+                  {isFreeTrial ? (
+                    <span className="text-[var(--color-muted)]">(Optional)</span>
+                  ) : (
+                    <span className="text-[var(--color-primary)]">*</span>
+                  )}
                 </label>
                 <textarea
                   id="contact-message"
                   rows={4}
-                  required
+                  required={!isFreeTrial}
                   maxLength={1000}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
@@ -221,7 +347,7 @@ export function ContactPage() {
                 className="btn-press mt-6 inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-6 py-3 text-sm font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-60 sm:w-auto"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
-                <span>{submitting ? 'Sending...' : 'Send Inquiry'}</span>
+                <span>{submitting ? 'Sending...' : isFreeTrial ? 'Request Free Trial' : 'Send Inquiry'}</span>
               </button>
             </form>
           </div>

@@ -4,14 +4,19 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
-import { requireAuth, requireRoles } from '../middleware/auth.js';
+import { env } from '../config/env.js';
+import { AUTH_COOKIE_NAME, requireAuth, requireRoles, signAuthToken } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errorHandler.js';
+import { sendPurchaseConfirmation } from '../services/notifications.js';
 import { generateReceiptNumber } from '../services/razorpay.js';
 import { uploadMediaBuffer } from '../services/s3.js';
 import { runExpiryReminderJob } from '../services/scheduler.js';
 import { sendTemplateEmail } from '../services/ses.js';
 import { logAudit, logMedicalAccess } from '../utils/audit.js';
+import { addMonthsClamped } from '../utils/dates.js';
+import { normalizePhoneForStorage, normalizedPhoneSchema } from '../utils/phone.js';
 import { decryptSensitiveText } from '../utils/encryption.js';
+import { parseWebsiteConfig } from '../utils/siteConfig.js';
 import {
   buildQuarterlySummaries,
   calculateMonthlyFinancials,
@@ -27,15 +32,42 @@ adminRouter.use(requireAuth);
 const staffRoles: Role[] = [Role.SUPER_ADMIN, Role.MANAGER, Role.TRAINER];
 const managerAndAbove: Role[] = [Role.SUPER_ADMIN, Role.MANAGER];
 
+const ADMIN_UPLOAD_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]);
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 5 },
+  fileFilter: (_req, file, cb) => cb(null, ADMIN_UPLOAD_MIME_TYPES.has(file.mimetype)),
 });
+
+// Only https URLs or same-origin paths may be stored for images/certs;
+// blocks javascript:/data: URLs reaching the public site.
+const safeUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (v) => v.startsWith('/') || v.startsWith('https://'),
+    'URL must be an https:// URL or a site path',
+  );
+const phoneField = normalizedPhoneSchema;
+const dobField = z
+  .string()
+  .refine((v) => {
+    const t = Date.parse(v);
+    return !Number.isNaN(t) && t < Date.now() && t > Date.now() - 110 * 365.25 * 864e5;
+  }, 'Valid date of birth required')
+  .optional()
+  .nullable();
 
 // ---------------------------------------------------------------------------
 // Overview Dashboard
 // ---------------------------------------------------------------------------
-adminRouter.get('/overview', requireRoles(...staffRoles), async (_req, res, next) => {
+adminRouter.get('/overview', requireRoles(...staffRoles), async (req, res, next) => {
   try {
     const now = new Date();
     const currentMonthKey = toMonthKey(now);
@@ -52,7 +84,9 @@ adminRouter.get('/overview', requireRoles(...staffRoles), async (_req, res, next
       newInquiries,
     ] = await Promise.all([
       prisma.user.count({ where: { role: Role.MEMBER } }),
-      prisma.membershipSubscription.count({ where: { status: 'ACTIVE', expiryDate: { gte: now } } }),
+      prisma.membershipSubscription.count({
+        where: { status: 'ACTIVE', startDate: { lte: now }, expiryDate: { gte: now } },
+      }),
       prisma.attendance.count({ where: { dateKey: todayKey } }),
       prisma.review.count({ where: { approved: false } }),
       prisma.payment.findMany({
@@ -81,7 +115,8 @@ adminRouter.get('/overview', requireRoles(...staffRoles), async (_req, res, next
       todayAttendance,
       pendingReviews,
       newInquiries,
-      currentMonth: currentMonthFinance,
+      // Trainers see operations counts, not gym finances.
+      currentMonth: req.user!.role === Role.TRAINER ? null : currentMonthFinance,
     });
   } catch (err) {
     next(err);
@@ -108,14 +143,16 @@ adminRouter.get('/members', requireRoles(...staffRoles), async (req, res, next) 
             }
           : {}),
       },
+      take: 500,
       select: {
         id: true,
         role: true,
         fullName: true,
-        email: true,
+        // Trainers don't need member email/DOB/address.
+        email: req.user!.role !== Role.TRAINER,
         phone: true,
-        dateOfBirth: true,
-        address: true,
+        dateOfBirth: req.user!.role !== Role.TRAINER,
+        address: req.user!.role !== Role.TRAINER,
         isActive: true,
         profileImageUrl: true,
         createdAt: true,
@@ -141,12 +178,12 @@ adminRouter.get('/members', requireRoles(...staffRoles), async (req, res, next) 
 const adminCreateUserSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(150),
-  phone: z.string().trim().min(8).max(15),
+  phone: phoneField,
   role: z.nativeEnum(Role).default(Role.MEMBER),
-  dateOfBirth: z.string().optional().nullable(),
+  dateOfBirth: dobField,
   address: z.string().trim().max(300).optional().nullable(),
   isActive: z.boolean().optional().default(true),
-  password: z.string().min(8).max(128),
+  password: z.string().min(8).max(72),
 });
 
 adminRouter.post('/members', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
@@ -163,6 +200,8 @@ adminRouter.post('/members', requireRoles(Role.SUPER_ADMIN), async (req, res, ne
         address: data.address ?? null,
         isActive: data.isActive,
         passwordHash,
+        // Admin-created accounts are vouched for by the admin.
+        emailVerifiedAt: new Date(),
       },
       select: {
         id: true,
@@ -195,13 +234,13 @@ adminRouter.post('/members', requireRoles(Role.SUPER_ADMIN), async (req, res, ne
 const adminUpdateUserSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   email: z.string().trim().email().max(150).optional(),
-  phone: z.string().trim().min(8).max(15).optional(),
+  phone: phoneField.optional(),
   role: z.nativeEnum(Role).optional(),
-  dateOfBirth: z.string().optional().nullable(),
+  dateOfBirth: dobField,
   address: z.string().trim().max(300).optional().nullable(),
-  profileImageUrl: z.string().trim().max(500).optional().nullable(),
+  profileImageUrl: safeUrl.optional().nullable().or(z.literal('')),
   isActive: z.boolean().optional(),
-  newPassword: z.string().min(8).max(128).optional().or(z.literal('')),
+  newPassword: z.string().min(8).max(72).optional().or(z.literal('')),
 });
 
 adminRouter.put('/members/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
@@ -218,10 +257,33 @@ adminRouter.put('/members/:id', requireRoles(Role.SUPER_ADMIN), async (req, res,
       }
     }
 
+    const target = await prisma.user.findUnique({
+      where: { id },
+      select: { tokenVersion: true, email: true, phone: true, role: true, isActive: true },
+    });
+    if (!target) throw new HttpError(404, 'User not found.');
+
     const updatePayload: Record<string, unknown> = {};
     if (data.fullName !== undefined) updatePayload.fullName = data.fullName;
-    if (data.email !== undefined) updatePayload.email = data.email.toLowerCase();
-    if (data.phone !== undefined) updatePayload.phone = data.phone;
+    if (data.email !== undefined) {
+      updatePayload.email = data.email.toLowerCase();
+      // A changed email is unverified until the member proves it again.
+      if (updatePayload.email !== target.email) {
+        updatePayload.emailVerifiedAt = null;
+        updatePayload.verifyTokenHash = null;
+        updatePayload.verifyTokenExp = null;
+      }
+    }
+    if (data.phone !== undefined) {
+      updatePayload.phone = data.phone;
+      // A changed phone loses WhatsApp verification and any pending OTP.
+      if (data.phone !== normalizePhoneForStorage(target.phone)) {
+        updatePayload.phoneVerifiedAt = null;
+        updatePayload.whatsappOtpHash = null;
+        updatePayload.whatsappOtpExp = null;
+        updatePayload.whatsappOtpAttempts = 0;
+      }
+    }
     if (data.role !== undefined) updatePayload.role = data.role;
     if (data.address !== undefined) updatePayload.address = data.address ?? null;
     if (data.profileImageUrl !== undefined) updatePayload.profileImageUrl = data.profileImageUrl || null;
@@ -231,6 +293,19 @@ adminRouter.put('/members/:id', requireRoles(Role.SUPER_ADMIN), async (req, res,
     }
     if (data.newPassword && data.newPassword.length >= 8) {
       updatePayload.passwordHash = await bcrypt.hash(data.newPassword, 12);
+      updatePayload.resetTokenHash = null;
+      updatePayload.resetTokenExp = null;
+    }
+    // Only ACTUAL role/password/deactivation changes kill sessions
+    // (QA H-7): the admin form always sends role+isActive, and bumping
+    // on unchanged values logged members (and the admin themself) out
+    // on every profile edit.
+    const sessionsMustDie =
+      (data.role !== undefined && data.role !== target.role) ||
+      Boolean(data.newPassword) ||
+      (data.isActive === false && target.isActive);
+    if (sessionsMustDie) {
+      updatePayload.tokenVersion = target.tokenVersion + 1;
     }
 
     const updated = await prisma.user.update({
@@ -248,6 +323,22 @@ adminRouter.put('/members/:id', requireRoles(Role.SUPER_ADMIN), async (req, res,
         profileImageUrl: true,
       },
     });
+
+    if (sessionsMustDie && id === req.user!.id) {
+      // Re-issue the caller's own session so a self-edit (e.g. password
+      // change) does not log the admin out mid-save.
+      res.cookie(
+        AUTH_COOKIE_NAME,
+        signAuthToken(updated.id, updated.role, target.tokenVersion + 1),
+        {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: env.cookieSecure,
+          path: '/',
+          maxAge: 7 * 24 * 60 * 60 * 1000,
+        },
+      );
+    }
 
     await logAudit({
       actorId: req.user!.id,
@@ -275,6 +366,21 @@ adminRouter.delete('/members/:id', requireRoles(Role.SUPER_ADMIN), async (req, r
     if (id === req.user!.id) {
       throw new HttpError(400, 'You cannot delete your own SUPER_ADMIN account.');
     }
+    const target = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+    if (!target) throw new HttpError(404, 'User not found.');
+    // Hard delete cascades payments/subscriptions/medical history.
+    // Members with verified payments are financial records: refuse and
+    // point at deactivation instead (QA H-1). Full soft-delete/anonymise
+    // is deferred (see handoff report).
+    const verifiedPayments = await prisma.payment.count({
+      where: { userId: id, status: 'VERIFIED' },
+    });
+    if (verifiedPayments > 0) {
+      throw new HttpError(
+        409,
+        'This member has verified payments and cannot be deleted (financial history would be destroyed). Deactivate the account instead.',
+      );
+    }
     await prisma.user.delete({ where: { id } });
     await logAudit({
       actorId: req.user!.id,
@@ -297,9 +403,23 @@ adminRouter.patch('/members/:id/status', requireRoles(...managerAndAbove), async
     if (id === req.user!.id && !isActive) {
       throw new HttpError(400, 'You cannot deactivate your own account.');
     }
+    const target = await prisma.user.findUnique({
+      where: { id },
+      select: { role: true, isActive: true },
+    });
+    if (!target) throw new HttpError(404, 'User not found.');
+    if (req.user!.role !== Role.SUPER_ADMIN && target.role !== Role.MEMBER) {
+      throw new HttpError(403, 'Managers can only activate/deactivate member accounts.');
+    }
     const updated = await prisma.user.update({
       where: { id },
-      data: { isActive },
+      // Deactivation kills existing sessions permanently: without the
+      // tokenVersion bump, reactivating would revive pre-deactivation
+      // JWTs (QA H-7).
+      data: {
+        isActive,
+        ...(!isActive && target.isActive ? { tokenVersion: { increment: 1 } } : {}),
+      },
       select: { id: true, fullName: true, isActive: true },
     });
     await logAudit({
@@ -341,7 +461,7 @@ const planSchema = z.object({
   tagline: z.string().trim().min(2).max(160),
   priceInr: z.number().int().min(100).max(500000),
   popular: z.boolean().optional().default(false),
-  features: z.array(z.string().trim().min(1)).min(1).max(12),
+  features: z.array(z.string().trim().min(1).max(160)).min(1).max(12),
   active: z.boolean().optional().default(true),
   displayOrder: z.number().int().optional().default(0),
 });
@@ -399,6 +519,59 @@ adminRouter.put('/plans/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, n
   }
 });
 
+// Delete a plan. Plans with payment/subscription history are never
+// hard-deleted (receipts and memberships reference them) — they are
+// deactivated/hidden instead, which the response flags explicitly.
+adminRouter.delete('/plans/:id', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const plan = await prisma.membershipPlan.findUnique({ where: { id } });
+    if (!plan) throw new HttpError(404, 'Membership plan not found.');
+    const [payments, subscriptions, autopay] = await Promise.all([
+      prisma.payment.count({ where: { planId: id } }),
+      prisma.membershipSubscription.count({ where: { planId: id } }),
+      prisma.autopaySubscription.count({ where: { planId: id } }),
+    ]);
+    const inUse = payments + subscriptions + autopay > 0;
+    if (inUse) {
+      const deactivated = await prisma.membershipPlan.update({
+        where: { id },
+        data: { active: false },
+      });
+      await logAudit({
+        actorId: req.user!.id,
+        actorRole: req.user!.role,
+        action: 'PLAN_DEACTIVATED_INSTEAD_OF_DELETE',
+        entityType: 'MembershipPlan',
+        entityId: id,
+        metadata: { label: plan.label, payments, subscriptions, autopay },
+        ipAddress: req.ip,
+      });
+      res.json({
+        plan: deactivated,
+        deleted: false,
+        deactivated: true,
+        message:
+          'This plan has payment/membership history, so it was hidden (deactivated) instead of deleted.',
+      });
+      return;
+    }
+    await prisma.membershipPlan.delete({ where: { id } });
+    await logAudit({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      action: 'PLAN_DELETED',
+      entityType: 'MembershipPlan',
+      entityId: id,
+      metadata: { label: plan.label },
+      ipAddress: req.ip,
+    });
+    res.json({ deleted: true, deactivated: false, message: 'Membership plan deleted.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Payments Management
 // ---------------------------------------------------------------------------
@@ -428,24 +601,37 @@ adminRouter.post('/payments/manual', requireRoles(Role.SUPER_ADMIN), async (req,
     });
     const data = schema.parse(req.body);
     const plan = await prisma.membershipPlan.findUnique({ where: { id: data.planId } });
-    if (!plan) throw new HttpError(404, 'Plan not found.');
+    if (!plan || !plan.active) throw new HttpError(404, 'Plan not found or inactive.');
+    const targetUser = await prisma.user.findUnique({
+      where: { id: data.userId },
+      select: { id: true, isActive: true },
+    });
+    if (!targetUser) throw new HttpError(404, 'Member not found.');
+    if (!targetUser.isActive) throw new HttpError(400, 'Member account is deactivated.');
 
     const now = new Date();
-    const expiryDate = new Date(now);
-    expiryDate.setMonth(expiryDate.getMonth() + plan.durationMonths);
     const receiptNumber = generateReceiptNumber();
 
-    const result = await prisma.$transaction(async (tx) => {
-      const subscription = await tx.membershipSubscription.create({
-        data: {
-          userId: data.userId,
-          planId: plan.id,
-          status: 'ACTIVE',
-          startDate: now,
-          expiryDate,
-          source: 'MANUAL',
-        },
-      });
+    const result = await prisma.$transaction(
+      async (tx) => {
+        // Stack on a still-active membership like online payments do,
+        // with month-end-clamped expiry (QA H-2/H-3).
+        const existingActive = await tx.membershipSubscription.findFirst({
+          where: { userId: data.userId, status: 'ACTIVE', expiryDate: { gt: now } },
+          orderBy: { expiryDate: 'desc' },
+        });
+        const startDate = existingActive ? existingActive.expiryDate : now;
+        const expiryDate = addMonthsClamped(startDate, plan.durationMonths);
+        const subscription = await tx.membershipSubscription.create({
+          data: {
+            userId: data.userId,
+            planId: plan.id,
+            status: 'ACTIVE',
+            startDate,
+            expiryDate,
+            source: 'MANUAL',
+          },
+        });
       const payment = await tx.payment.create({
         data: {
           userId: data.userId,
@@ -462,8 +648,10 @@ adminRouter.post('/payments/manual', requireRoles(Role.SUPER_ADMIN), async (req,
         },
         include: { user: { select: { fullName: true } }, plan: true },
       });
-      return { subscription, payment };
-    });
+        return { subscription, payment };
+      },
+      { isolationLevel: 'Serializable' },
+    );
 
     await logAudit({
       actorId: req.user!.id,
@@ -475,7 +663,17 @@ adminRouter.post('/payments/manual', requireRoles(Role.SUPER_ADMIN), async (req,
       ipAddress: req.ip,
     });
 
-    res.status(201).json(result);
+    // Offline payments get the same confirmation email + WhatsApp +
+    // in-app notification as online ones (central, deduped, never throws).
+    const confirmation = await sendPurchaseConfirmation(result.payment.id);
+
+    res.status(201).json({
+      ...result,
+      confirmation: {
+        emailSent: confirmation.emailSent,
+        whatsappSent: confirmation.whatsappSent,
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -514,6 +712,17 @@ adminRouter.post('/attendance', requireRoles(...staffRoles), async (req, res, ne
     });
     const data = schema.parse(req.body);
     const dateKey = data.dateKey ?? new Date().toISOString().slice(0, 10);
+    const dayMs = 864e5;
+    const parsed = Date.parse(`${dateKey}T00:00:00Z`);
+    if (Number.isNaN(parsed) || parsed > Date.now() + dayMs || parsed < Date.now() - 31 * dayMs) {
+      throw new HttpError(400, 'Attendance date must be within the last 31 days and not in the future.');
+    }
+    const target = await prisma.user.findUnique({
+      where: { id: data.userId },
+      select: { role: true, isActive: true },
+    });
+    if (!target || target.role !== Role.MEMBER) throw new HttpError(404, 'Member not found.');
+    if (!target.isActive) throw new HttpError(400, 'Member account is deactivated.');
 
     const record = await prisma.attendance.upsert({
       where: { userId_dateKey: { userId: data.userId, dateKey } },
@@ -725,7 +934,7 @@ const trainerSchema = z.object({
   role: z.string().trim().min(2).max(80),
   specialty: z.string().trim().min(2).max(200),
   bio: z.string().trim().min(10).max(1000),
-  imageUrl: z.string().trim().min(1),
+  imageUrl: safeUrl,
   isHeadCoach: z.boolean().optional().default(false),
   active: z.boolean().optional().default(true),
   displayOrder: z.number().int().optional().default(0),
@@ -781,8 +990,8 @@ const achievementSchema = z.object({
   awardOrMedal: z.string().trim().min(2).max(120),
   eventDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Valid date required'),
   description: z.string().trim().min(5).max(1500),
-  photoUrl: z.string().optional().nullable(),
-  certificateUrl: z.string().optional().nullable(),
+  photoUrl: safeUrl.optional().nullable().or(z.literal('')),
+  certificateUrl: safeUrl.optional().nullable().or(z.literal('')),
   published: z.boolean().optional().default(false),
   displayOrder: z.number().int().optional().default(0),
 });
@@ -892,6 +1101,8 @@ adminRouter.get('/medical/:userId', requireRoles(Role.SUPER_ADMIN), async (req, 
     }
 
     const subjectId = String(req.params.userId);
+    const subject = await prisma.user.findUnique({ where: { id: subjectId }, select: { id: true } });
+    if (!subject) throw new HttpError(404, 'Member not found.');
     const record = await prisma.medicalRecord.findUnique({
       where: { userId: subjectId },
       include: { user: { select: { fullName: true, email: true, phone: true } } },
@@ -1067,7 +1278,12 @@ adminRouter.get('/website/state', requireRoles(Role.SUPER_ADMIN), async (_req, r
 
 adminRouter.put('/website/draft', requireRoles(Role.SUPER_ADMIN), async (req, res, next) => {
   try {
-    const { configJson } = z.object({ configJson: z.record(z.unknown()) }).parse(req.body);
+    const { configJson: rawConfig } = z
+      .object({ configJson: z.record(z.unknown()) })
+      .parse(req.body);
+    // Server-side contract: bounded strings, https/site-path URLs only,
+    // unknown keys stripped (see utils/siteConfig.ts).
+    const configJson = parseWebsiteConfig(rawConfig);
     const draft = await prisma.websiteConfig.upsert({
       where: { id: 'draft' },
       update: { configJson: configJson as object, updatedById: req.user!.id },
@@ -1090,8 +1306,11 @@ adminRouter.post('/website/publish', requireRoles(Role.SUPER_ADMIN), async (req,
       note: z.string().trim().max(200).optional(),
     });
     const { note } = schema.parse(req.body ?? {});
-    const draft = await prisma.websiteConfig.findUnique({ where: { id: 'draft' } });
-    if (!draft) throw new HttpError(404, 'No draft configuration found to publish.');
+    const draftRow = await prisma.websiteConfig.findUnique({ where: { id: 'draft' } });
+    if (!draftRow) throw new HttpError(404, 'No draft configuration found to publish.');
+    // Re-validate at publish time so a draft saved before validation
+    // existed (or edited directly in the DB) cannot go live unsanitised.
+    const draft = { ...draftRow, configJson: parseWebsiteConfig(draftRow.configJson) };
 
     const latestVersion = await prisma.websiteConfigVersion.findFirst({
       orderBy: { versionNumber: 'desc' },
@@ -1185,7 +1404,7 @@ adminRouter.post(
   upload.single('file'),
   async (req, res, next) => {
     try {
-      if (!req.file) throw new HttpError(400, 'File is required.');
+      if (!req.file) throw new HttpError(400, 'File is required (JPEG, PNG, WebP or PDF, max 10 MB).');
       const folder = z
         .enum(['profiles', 'achievements', 'certificates', 'website', 'trainers'])
         .parse(req.body.folder ?? 'website');
@@ -1217,13 +1436,211 @@ adminRouter.get('/audit-logs', requireRoles(Role.SUPER_ADMIN), async (_req, res,
   }
 });
 
-adminRouter.get('/inquiries', requireRoles(...managerAndAbove), async (_req, res, next) => {
+adminRouter.get('/inquiries', requireRoles(...managerAndAbove), async (req, res, next) => {
   try {
+    const type = req.query.type;
     const inquiries = await prisma.contactInquiry.findMany({
+      where: type === 'CONTACT' || type === 'FREE_TRIAL' ? { type } : undefined,
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
     res.json({ inquiries });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Member Workout / Diet Plans (staff assign; trainers manage only their own)
+// ---------------------------------------------------------------------------
+const memberPlanSchema = z.object({
+  userId: z.string().min(1),
+  type: z.enum(['WORKOUT', 'DIET']),
+  title: z.string().trim().min(2).max(140),
+  description: z.string().trim().max(500).optional().nullable(),
+  body: z.string().trim().min(5).max(8000),
+  isActive: z.boolean().optional().default(true),
+  startDate: z.string().refine((v) => !Number.isNaN(Date.parse(v))).optional().nullable(),
+  endDate: z.string().refine((v) => !Number.isNaN(Date.parse(v))).optional().nullable(),
+});
+
+async function assertPlanTargetMember(userId: string) {
+  const target = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, isActive: true },
+  });
+  if (!target || target.role !== Role.MEMBER) throw new HttpError(404, 'Member not found.');
+  if (!target.isActive) throw new HttpError(400, 'Member account is deactivated.');
+}
+
+adminRouter.get('/member-plans', requireRoles(...staffRoles), async (req, res, next) => {
+  try {
+    const userId = typeof req.query.userId === 'string' ? req.query.userId : undefined;
+    const type = req.query.type;
+    const plans = await prisma.memberPlan.findMany({
+      where: {
+        ...(userId ? { userId } : {}),
+        ...(type === 'WORKOUT' || type === 'DIET' ? { type } : {}),
+        // Trainers only see plans they created; manager/super admin see all.
+        ...(req.user!.role === Role.TRAINER ? { createdById: req.user!.id } : {}),
+      },
+      include: {
+        user: { select: { id: true, fullName: true } },
+        createdBy: { select: { id: true, fullName: true, role: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 200,
+    });
+    res.json({ plans });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/member-plans', requireRoles(...staffRoles), async (req, res, next) => {
+  try {
+    const data = memberPlanSchema.parse(req.body);
+    await assertPlanTargetMember(data.userId);
+    if (data.startDate && data.endDate && Date.parse(data.endDate) < Date.parse(data.startDate)) {
+      throw new HttpError(400, 'endDate must be on or after startDate.');
+    }
+    const plan = await prisma.memberPlan.create({
+      data: {
+        userId: data.userId,
+        createdById: req.user!.id,
+        type: data.type,
+        title: data.title,
+        description: data.description ?? null,
+        body: data.body,
+        isActive: data.isActive,
+        startDate: data.startDate ? new Date(data.startDate) : null,
+        endDate: data.endDate ? new Date(data.endDate) : null,
+      },
+    });
+    await logAudit({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      action: 'MEMBER_PLAN_CREATED',
+      entityType: 'MemberPlan',
+      entityId: plan.id,
+      metadata: { memberId: data.userId, type: data.type },
+      ipAddress: req.ip,
+    });
+    res.status(201).json({ plan });
+  } catch (err) {
+    next(err);
+  }
+});
+
+async function loadManageablePlan(req: import('express').Request) {
+  const plan = await prisma.memberPlan.findUnique({ where: { id: String(req.params.id) } });
+  if (!plan) throw new HttpError(404, 'Plan not found.');
+  if (req.user!.role === Role.TRAINER && plan.createdById !== req.user!.id) {
+    throw new HttpError(404, 'Plan not found.');
+  }
+  return plan;
+}
+
+adminRouter.put('/member-plans/:id', requireRoles(...staffRoles), async (req, res, next) => {
+  try {
+    const existing = await loadManageablePlan(req);
+    const data = memberPlanSchema.partial().parse(req.body);
+    if (data.userId && data.userId !== existing.userId) await assertPlanTargetMember(data.userId);
+    const plan = await prisma.memberPlan.update({
+      where: { id: existing.id },
+      data: {
+        ...(data.userId !== undefined ? { userId: data.userId } : {}),
+        ...(data.type !== undefined ? { type: data.type } : {}),
+        ...(data.title !== undefined ? { title: data.title } : {}),
+        ...(data.description !== undefined ? { description: data.description ?? null } : {}),
+        ...(data.body !== undefined ? { body: data.body } : {}),
+        ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+        ...(data.startDate !== undefined
+          ? { startDate: data.startDate ? new Date(data.startDate) : null }
+          : {}),
+        ...(data.endDate !== undefined
+          ? { endDate: data.endDate ? new Date(data.endDate) : null }
+          : {}),
+      },
+    });
+    res.json({ plan });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.delete('/member-plans/:id', requireRoles(...staffRoles), async (req, res, next) => {
+  try {
+    const existing = await loadManageablePlan(req);
+    await prisma.memberPlan.delete({ where: { id: existing.id } });
+    res.json({ message: 'Plan deleted.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Class Schedule (staff read, super admin write; public read via /api/public/schedule)
+// ---------------------------------------------------------------------------
+const timeField = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM 24-hour time');
+const classScheduleSchema = z
+  .object({
+    title: z.string().trim().min(2).max(120),
+    description: z.string().trim().max(500).optional().nullable(),
+    trainerName: z.string().trim().max(120).optional().nullable(),
+    dayOfWeek: z.number().int().min(0).max(6),
+    startTime: timeField,
+    endTime: timeField,
+    capacity: z.number().int().min(1).max(500).optional().nullable(),
+    location: z.string().trim().max(160).optional().nullable(),
+    active: z.boolean().optional().default(true),
+    displayOrder: z.number().int().min(0).max(999).optional().default(0),
+  })
+  .refine((d) => d.endTime > d.startTime, { message: 'endTime must be after startTime' });
+
+adminRouter.get('/schedule', requireRoles(...staffRoles), async (_req, res, next) => {
+  try {
+    const schedule = await prisma.classSchedule.findMany({
+      orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }, { displayOrder: 'asc' }],
+    });
+    res.json({ schedule });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/schedule', requireRoles(...managerAndAbove), async (req, res, next) => {
+  try {
+    const data = classScheduleSchema.parse(req.body);
+    const entry = await prisma.classSchedule.create({ data });
+    res.status(201).json({ entry });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.put('/schedule/:id', requireRoles(...managerAndAbove), async (req, res, next) => {
+  try {
+    // Partial updates skip the cross-field refine; validate merged times.
+    const data = classScheduleSchema.innerType().partial().parse(req.body);
+    const existing = await prisma.classSchedule.findUnique({
+      where: { id: String(req.params.id) },
+    });
+    if (!existing) throw new HttpError(404, 'Schedule entry not found.');
+    const startTime = data.startTime ?? existing.startTime;
+    const endTime = data.endTime ?? existing.endTime;
+    if (endTime <= startTime) throw new HttpError(400, 'endTime must be after startTime.');
+    const entry = await prisma.classSchedule.update({ where: { id: existing.id }, data });
+    res.json({ entry });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.delete('/schedule/:id', requireRoles(...managerAndAbove), async (req, res, next) => {
+  try {
+    await prisma.classSchedule.delete({ where: { id: String(req.params.id) } });
+    res.json({ message: 'Schedule entry deleted.' });
   } catch (err) {
     next(err);
   }

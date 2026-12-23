@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { defaultSiteConfig } from '../data/siteConfig';
 import { apiRequest } from '../services/api';
+import { safeExternalUrl } from '../utils/links';
 import type {
   CoachAchievement,
   MemberReview,
@@ -39,6 +40,14 @@ export function mergeSiteConfig(base: SiteConfig, patch?: Partial<SiteConfig> | 
     homeCopy: { ...base.homeCopy, ...(patch.homeCopy ?? {}) },
     lineStyles: { ...(base.lineStyles ?? {}), ...(patch.lineStyles ?? {}) },
     footer: { ...base.footer, ...(patch.footer ?? {}) },
+    // Offers: an explicit array (even empty) replaces the default, so the
+    // admin can remove every offer. Policies merge per-document.
+    offers: Array.isArray(patch.offers) ? patch.offers : base.offers,
+    policies: {
+      terms: { ...base.policies.terms, ...(patch.policies?.terms ?? {}) },
+      privacy: { ...base.policies.privacy, ...(patch.policies?.privacy ?? {}) },
+      refund: { ...base.policies.refund, ...(patch.policies?.refund ?? {}) },
+    },
     navigation: patch.navigation && patch.navigation.length > 0 ? patch.navigation : base.navigation,
     homeSections:
       patch.homeSections && patch.homeSections.length > 0 ? patch.homeSections : base.homeSections,
@@ -57,8 +66,8 @@ export function SiteConfigProvider({ children }: { children: ReactNode }) {
           const merged = mergeSiteConfig(prev, res.config);
           return {
             ...merged,
-            plans: res.plans && res.plans.length > 0 ? res.plans : prev.plans,
-            trainers: res.trainers && res.trainers.length > 0 ? res.trainers : prev.trainers,
+            plans: Array.isArray(res.plans) ? res.plans : prev.plans,
+            trainers: Array.isArray(res.trainers) ? res.trainers : prev.trainers,
             achievements: res.achievements
               ? res.achievements.map((a) => ({
                   ...a,
@@ -107,14 +116,15 @@ export function SiteConfigProvider({ children }: { children: ReactNode }) {
 
     // Sync browser tab title & favicon
     document.title = `${config.brandName} | ${config.tagline}`;
-    if (config.faviconUrl) {
+    const faviconUrl = safeExternalUrl(config.faviconUrl);
+    if (faviconUrl) {
       let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
       if (!link) {
         link = document.createElement('link');
         link.rel = 'icon';
         document.head.appendChild(link);
       }
-      link.href = config.faviconUrl;
+      link.href = faviconUrl;
     }
   }, [config]);
 

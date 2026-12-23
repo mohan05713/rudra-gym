@@ -1,14 +1,19 @@
-import { Eye, EyeOff, ShieldAlert, UserPlus } from 'lucide-react';
+import { BadgeCheck, Eye, EyeOff, ShieldAlert, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { VerificationPanel } from '../components/member/VerificationPanel';
 import { useAuth } from '../context/useAuth';
+import type { AuthUser } from '../types/auth';
 import { useSiteConfig } from '../context/useSiteConfig';
+
+const TODAY = new Date().toISOString().slice(0, 10);
 
 export function RegisterPage() {
   const { config } = useSiteConfig();
-  const { register } = useAuth();
+  const { register, user, refreshUser } = useAuth();
+  const [registeredUser, setRegisteredUser] = useState<AuthUser | null>(null);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const preselectedPlanId = searchParams.get('plan') ?? '';
@@ -30,8 +35,21 @@ export function RegisterPage() {
       toast.error('Please complete all required member registration fields.');
       return;
     }
-    if (password.length < 8) {
-      toast.error('Password must be at least 8 characters long.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      toast.error('Please enter a valid email address.');
+      return;
+    }
+    const normalizedPhone = phone.replace(/[\s-]/g, '');
+    if (!/^\+?[0-9]{8,15}$/.test(normalizedPhone)) {
+      toast.error('Please enter a valid phone number (digits only, optional +).');
+      return;
+    }
+    if (new Date(dateOfBirth) >= new Date()) {
+      toast.error('Date of birth must be in the past.');
+      return;
+    }
+    if (password.length < 8 || password.length > 72) {
+      toast.error('Password must be between 8 and 72 characters long.');
       return;
     }
     if (password !== confirmPassword) {
@@ -45,21 +63,68 @@ export function RegisterPage() {
 
     setSubmitting(true);
     try {
-      await register({
+      const created = await register({
         fullName: fullName.trim(),
         email: email.trim(),
-        phone: phone.trim(),
+        phone: normalizedPhone,
         dateOfBirth,
         password,
       });
       toast.success('Welcome to Rudra Gym! Your member account has been created.');
-      navigate(selectedPlan ? `/dashboard?tab=membership&plan=${selectedPlan}` : '/dashboard');
+      // Stay on a success screen so the member can verify email/WhatsApp
+      // right away instead of discovering it later on the dashboard.
+      setRegisteredUser(created);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Registration failed.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (registeredUser) {
+    const currentUser = user ?? registeredUser;
+    return (
+      <section className="mx-auto flex min-h-[calc(100dvh-14rem)] max-w-7xl items-center justify-center px-4 py-14 sm:px-6 lg:px-8">
+        <div className="w-full max-w-xl space-y-5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-xl sm:p-8">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+              <BadgeCheck className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h1 className="font-display text-3xl font-bold uppercase">Account Created</h1>
+              <p className="text-xs text-[var(--color-muted)]">
+                Welcome to Rudra Gym, {currentUser.fullName}. We have emailed a verification link
+                to {currentUser.email} — verify your email and WhatsApp number below, or do it
+                later from your dashboard.
+              </p>
+            </div>
+          </div>
+          <VerificationPanel user={currentUser} onVerified={refreshUser} />
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                navigate(
+                  selectedPlan
+                    ? `/dashboard?tab=membership&plan=${encodeURIComponent(selectedPlan)}`
+                    : '/dashboard',
+                )
+              }
+              className="btn-press inline-flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 py-3 text-sm font-bold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
+            >
+              {selectedPlan ? 'Continue to Membership Plans' : 'Go to My Dashboard'}
+            </button>
+            <Link
+              to="/plans"
+              className="btn-press inline-flex min-h-12 items-center justify-center rounded-xl border border-[var(--color-border)] px-5 py-3 text-sm font-semibold text-white hover:bg-white/5"
+            >
+              View Plans
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="mx-auto flex min-h-[calc(100dvh-14rem)] max-w-7xl items-center justify-center px-4 py-14 sm:px-6 lg:px-8">
@@ -140,6 +205,7 @@ export function RegisterPage() {
                 id="reg-dob"
                 type="date"
                 required
+                max={TODAY}
                 value={dateOfBirth}
                 onChange={(e) => setDateOfBirth(e.target.value)}
                 className="mt-1.5 min-h-11 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3.5 py-2.5 text-white"
@@ -225,7 +291,19 @@ export function RegisterPage() {
               className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-primary)]"
             />
             <span>
-              I agree to register as a Rudra Gym Member. Medical information entered later remains
+              I agree to the{' '}
+              <Link to="/terms" target="_blank" className="font-semibold text-[var(--color-secondary)] hover:underline">
+                Terms &amp; Conditions
+              </Link>
+              ,{' '}
+              <Link to="/privacy" target="_blank" className="font-semibold text-[var(--color-secondary)] hover:underline">
+                Privacy Policy
+              </Link>{' '}
+              and{' '}
+              <Link to="/refund" target="_blank" className="font-semibold text-[var(--color-secondary)] hover:underline">
+                Refund Policy
+              </Link>{' '}
+              and register as a Rudra Gym Member. Medical information entered later remains
               strictly private and does not serve as automated medical clearance.
             </span>
           </label>

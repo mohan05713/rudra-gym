@@ -60,8 +60,23 @@ model User {
   profileImageUrl String?
   passwordHash    String
   isActive        Boolean   @default(true)
+  // Bumped on password change/reset to invalidate previously issued JWTs.
+  tokenVersion    Int       @default(0)
+  emailVerifiedAt DateTime?
+  verifyTokenHash String?
+  verifyTokenExp  DateTime?
   resetTokenHash  String?
   resetTokenExp   DateTime?
+  // WhatsApp OTP phone verification. Only the HMAC of the 6-digit code is
+  // stored; attempts/cooldown/hourly-cap state lives alongside it so the
+  // limits survive restarts and work across instances.
+  phoneVerifiedAt          DateTime?
+  whatsappOtpHash          String?
+  whatsappOtpExp           DateTime?
+  whatsappOtpAttempts      Int       @default(0)
+  whatsappOtpLastSentAt    DateTime?
+  whatsappOtpSendCount     Int       @default(0)
+  whatsappOtpWindowStartAt DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -70,6 +85,7 @@ model User {
   medicalLogsTaken MedicalAccessLog[]       @relation("MedicalAccessActor")
   medicalLogsAbout MedicalAccessLog[]       @relation("MedicalAccessSubject")
   subscriptions    MembershipSubscription[]
+  autopaySubscriptions AutopaySubscription[]
   payments         Payment[]
   attendances      Attendance[]             @relation("MemberAttendance")
   markedAttendances Attendance[]            @relation("AttendanceMarker")
@@ -82,6 +98,8 @@ model User {
   configUpdates    WebsiteConfig[]
   configVersions   WebsiteConfigVersion[]
   trainerProfile   TrainerProfile?
+  memberPlans      MemberPlan[]             @relation("MemberPlanMember")
+  createdPlans     MemberPlan[]             @relation("MemberPlanCreator")
 }
 
 model BodyMetric {
@@ -150,6 +168,7 @@ model MembershipPlan {
   updatedAt      DateTime @updatedAt
 
   subscriptions MembershipSubscription[]
+  autopaySubscriptions AutopaySubscription[]
   payments      Payment[]
 }
 
@@ -164,6 +183,7 @@ model MembershipSubscription {
   expiryDate DateTime
   source     String           @default("ONLINE")
   reminded7d Boolean          @default(false)
+  reminded3d Boolean          @default(false)
   reminded1d Boolean          @default(false)
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
@@ -191,6 +211,10 @@ model Payment {
   paymentMethod     String                  @default("RAZORPAY")
   receiptNumber     String                  @unique
   paidAt            DateTime?
+  // Claimed atomically before the purchase-confirmation email/WhatsApp is
+  // sent, so verify + webhook (or duplicate deliveries) never double-send.
+  // Released again if every channel fails, so a later retry can resend.
+  confirmationSentAt DateTime?
   notes             String?
   createdAt         DateTime                @default(now())
   updatedAt         DateTime                @updatedAt
@@ -314,6 +338,7 @@ model Notification {
   isRead     Boolean             @default(false)
   readAt     DateTime?
   sentViaSes Boolean             @default(false)
+  sentViaWhatsapp Boolean        @default(false)
   createdAt  DateTime            @default(now())
 
   @@index([userId, isRead, createdAt])
@@ -356,11 +381,92 @@ model AuditLog {
 }
 
 model ContactInquiry {
-  id        String   @id @default(cuid())
-  name      String
-  phone     String
-  email     String?
-  message   String
-  status    String   @default("NEW")
-  createdAt DateTime @default(now())
+  id            String    @id @default(cuid())
+  name          String
+  phone         String
+  email         String?
+  message       String
+  // CONTACT | FREE_TRIAL
+  type          String    @default("CONTACT")
+  preferredDate DateTime?
+  status        String    @default("NEW")
+  createdAt     DateTime  @default(now())
+
+  @@index([type, status, createdAt])
+}
+
+enum MemberPlanType {
+  WORKOUT
+  DIET
+}
+
+/// Workout / diet plan assigned by staff (trainer, manager, super admin) to
+/// one member. Members can only ever read their own active plans.
+model MemberPlan {
+  id          String         @id @default(cuid())
+  userId      String
+  user        User           @relation("MemberPlanMember", fields: [userId], references: [id], onDelete: Cascade)
+  createdById String?
+  createdBy   User?          @relation("MemberPlanCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  type        MemberPlanType
+  title       String
+  description String?
+  // Free-text day-by-day plan (exercises / meals), kept simple for the UI.
+  body        String
+  isActive    Boolean        @default(true)
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([userId, type, isActive])
+  @@index([createdById])
+}
+
+/// Weekly class timetable shown on the public site. dayOfWeek: 0=Sun .. 6=Sat,
+/// start/end are local "HH:MM" 24-hour strings.
+model ClassSchedule {
+  id           String   @id @default(cuid())
+  title        String
+  description  String?
+  trainerName  String?
+  dayOfWeek    Int
+  startTime    String
+  endTime      String
+  capacity     Int?
+  location     String?
+  active       Boolean  @default(true)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([active, dayOfWeek, startTime])
+}
+
+/// Server-side record of a Razorpay Subscriptions (autopay) mandate.
+/// Razorpay remains the source of truth for billing; this row is what
+/// lets a member view/cancel their mandate from any device and stops
+/// duplicate concurrent mandates for the same member+plan (QA H-4).
+/// status mirrors Razorpay: created | authenticated | active | pending |
+/// halted | paused | cancelled | completed | expired.
+model AutopaySubscription {
+  id                     String   @id @default(cuid())
+  userId                 String
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId                 String
+  plan                   MembershipPlan @relation(fields: [planId], references: [id])
+  razorpaySubscriptionId String   @unique
+  razorpayPlanId         String?
+  status                 String   @default("created")
+  shortUrl               String?
+  currentStart           DateTime?
+  currentEnd             DateTime?
+  chargeAt               DateTime?
+  paidCount              Int      @default(0)
+  remainingCount         Int?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([userId, status, createdAt])
+  @@index([userId, planId, status])
 }

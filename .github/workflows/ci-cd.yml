@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: rudra-gym-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ci:
@@ -141,6 +141,9 @@ jobs:
               fi
               sudo bash "${APP_DIR}/deployment/update-ec2.sh"
             fi
+
+            # Do not leave the deploy token persisted in .git/config on the server
+            sudo git -C "${APP_DIR}" remote set-url origin "${REPO_URL}" || true
 
             echo "==> Final health check:"
             curl -sf http://127.0.0.1:4000/api/health

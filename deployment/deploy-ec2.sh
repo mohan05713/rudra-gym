@@ -91,10 +91,14 @@ SQL
     FRONTEND_ORIGIN="https://${DOMAIN},https://www.${DOMAIN}"
     BACKEND_ORIGIN="https://${DOMAIN}"
     COOKIE_SEC="true"
+    ALLOW_INSECURE="false"
   else
     FRONTEND_ORIGIN="http://${PUBLIC_IP}"
     BACKEND_ORIGIN="http://${PUBLIC_IP}"
     COOKIE_SEC="false"
+    ALLOW_INSECURE="true"
+    echo "WARNING: no domain - IP-only HTTP install. Login cookies are insecure and"
+    echo "Razorpay/WhatsApp webhooks + SES links need HTTPS. Add a domain ASAP."
   fi
 
   cat > "${APP_DIR}/backend/.env" <<EOF
@@ -106,6 +110,7 @@ DATABASE_URL="postgresql://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}?schem
 JWT_SECRET="${JWT_SECRET}"
 JWT_EXPIRES_IN="7d"
 COOKIE_SECURE=${COOKIE_SEC}
+ALLOW_INSECURE_HTTP=${ALLOW_INSECURE:-false}
 MEDICAL_ENCRYPTION_KEY="${MED_KEY}"
 SEED_SUPER_ADMIN_EMAIL="${CERT_EMAIL:-admin@rudragym.local}"
 SEED_SUPER_ADMIN_PHONE="9384722040"
@@ -127,9 +132,9 @@ EOF
   chmod 600 "${APP_DIR}/backend/.env"
 
   echo "================================================================="
-  echo " Generated initial backend/.env (SAVE THESE SUPER ADMIN CREDENTIALS):"
+  echo " Generated initial backend/.env with super-admin credentials."
   echo "   Email:    ${CERT_EMAIL:-admin@rudragym.local}"
-  echo "   Password: ${ADMIN_PASS}"
+  echo "   Password: stored only in ${APP_DIR}/backend/.env (chmod 600) - read it via SSH, never printed to logs."
   echo "   File:     ${APP_DIR}/backend/.env"
   echo "================================================================="
 else
@@ -152,11 +157,11 @@ else
   npm install
 fi
 npx prisma generate
-if [[ -d prisma/migrations && "$(ls -A prisma/migrations 2>/dev/null)" ]]; then
-  npx prisma migrate deploy
-else
-  npx prisma db push --accept-data-loss
-fi
+# No baseline migration exists yet (EC2 DB was created with db push; the
+# migrations/ folder holds additive-only changes). migrate deploy would fail
+# on fresh DBs and on DBs already db-pushed. Use db push until a baseline
+# migration is created and resolved as applied on EC2.
+npx prisma db push
 npm run seed
 npm run build
 

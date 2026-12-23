@@ -1,11 +1,17 @@
-import { Dumbbell, MapPin, Phone, ShieldCheck } from 'lucide-react';
+import { Clock, Dumbbell, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useSiteConfig } from '../../context/useSiteConfig';
+import { GymHours } from '../common/GymHours';
+import { safeExternalUrl } from '../../utils/links';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
 export function Footer() {
   const { config } = useSiteConfig();
+  const instagram = safeExternalUrl(config.socialLinks.instagram);
+  const youtube = safeExternalUrl(config.socialLinks.youtube);
+  const facebook = safeExternalUrl(config.socialLinks.facebook);
+  const twitter = safeExternalUrl(config.socialLinks.twitter);
 
   return (
     <footer className="border-t border-[var(--color-border)] bg-[var(--color-surface)]">
@@ -33,23 +39,26 @@ export function Footer() {
               <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Head Coach: {config.contact.coachName}</span>
             </p>
-            {(config.socialLinks.instagram ||
-              config.socialLinks.youtube ||
-              config.socialLinks.facebook) && (
+            {(instagram || youtube || facebook || twitter) && (
               <div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold text-[var(--color-secondary)]">
-                {config.socialLinks.instagram && (
-                  <a href={config.socialLinks.instagram} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                {instagram && (
+                  <a href={instagram} target="_blank" rel="noopener noreferrer" className="hover:underline">
                     Instagram
                   </a>
                 )}
-                {config.socialLinks.youtube && (
-                  <a href={config.socialLinks.youtube} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                {youtube && (
+                  <a href={youtube} target="_blank" rel="noopener noreferrer" className="hover:underline">
                     YouTube
                   </a>
                 )}
-                {config.socialLinks.facebook && (
-                  <a href={config.socialLinks.facebook} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                {facebook && (
+                  <a href={facebook} target="_blank" rel="noopener noreferrer" className="hover:underline">
                     Facebook
+                  </a>
+                )}
+                {twitter && (
+                  <a href={twitter} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                    X (Twitter)
                   </a>
                 )}
               </div>
@@ -99,6 +108,30 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  to="/terms"
+                  className="inline-flex min-h-9 items-center transition-colors duration-150 hover:text-[var(--color-secondary)]"
+                >
+                  Terms &amp; Conditions
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/privacy"
+                  className="inline-flex min-h-9 items-center transition-colors duration-150 hover:text-[var(--color-secondary)]"
+                >
+                  Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/refund"
+                  className="inline-flex min-h-9 items-center transition-colors duration-150 hover:text-[var(--color-secondary)]"
+                >
+                  Refund &amp; Cancellation
+                </Link>
+              </li>
+              <li>
+                <Link
                   to="/plans"
                   className="inline-flex min-h-9 items-center transition-colors duration-150 hover:text-[var(--color-secondary)]"
                 >
@@ -133,6 +166,21 @@ export function Footer() {
                   </a>
                 ))}
             </div>
+            {config.contact.email && (
+              <a
+                href={`mailto:${config.contact.email}`}
+                className="inline-flex items-center gap-2 text-sm text-[var(--color-text)] transition-colors duration-150 hover:text-[var(--color-secondary)]"
+              >
+                <Mail className="h-4 w-4 shrink-0 text-[var(--color-secondary)]" aria-hidden="true" />
+                <span>{config.contact.email}</span>
+              </a>
+            )}
+            <p className="tabular-nums flex items-start gap-2 text-sm text-[var(--color-muted)]">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-secondary)]" aria-hidden="true" />
+              <span>
+                <GymHours prefix="" />
+              </span>
+            </p>
           </div>
         </div>
 

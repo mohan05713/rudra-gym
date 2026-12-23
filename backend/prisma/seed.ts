@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { normalizePhoneForStorage } from '../src/utils/phone.js';
 
 const prisma = new PrismaClient();
 
@@ -202,17 +203,18 @@ const DEFAULT_EMAIL_TEMPLATES = [
     name: 'Membership Confirmation',
     subject: 'Your {{planLabel}} Membership is Active — Rudra Gym',
     htmlBody:
-      '<h2>Membership Activated</h2><p>Hi {{fullName}},</p><p>Your <strong>{{planLabel}}</strong> membership is active from {{startDate}} to {{expiryDate}}.</p>',
+      '<h2>Membership Activated</h2><p>Hi {{fullName}},</p><p>Your <strong>{{planLabel}}</strong> membership is active from {{startDate}} to {{expiryDate}}.</p><p>Amount paid: <strong>₹{{amountInr}}</strong> via {{paymentMethod}}. Receipt: <strong>{{receiptNumber}}</strong>.</p>',
     textBody:
-      'Hi {{fullName}}, your {{planLabel}} membership is active from {{startDate}} to {{expiryDate}}.',
+      'Hi {{fullName}}, your {{planLabel}} membership is active from {{startDate}} to {{expiryDate}}. Amount paid: ₹{{amountInr}} via {{paymentMethod}}. Receipt: {{receiptNumber}}.',
   },
   {
     key: 'payment_receipt',
     name: 'Payment Receipt',
     subject: 'Payment Receipt {{receiptNumber}} — Rudra Gym',
     htmlBody:
-      '<h2>Payment Receipt</h2><p>Receipt: <strong>{{receiptNumber}}</strong></p><p>Amount: ₹{{amountInr}}</p><p>Plan: {{planLabel}}</p><p>Status: Verified</p>',
-    textBody: 'Receipt {{receiptNumber}}: ₹{{amountInr}} verified for {{planLabel}}.',
+      '<h2>Payment Receipt</h2><p>Hi {{fullName}},</p><p>Receipt: <strong>{{receiptNumber}}</strong></p><p>Amount: ₹{{amountInr}} for {{planLabel}}, paid via {{paymentMethod}}.</p><p>Membership valid from {{startDate}} to {{expiryDate}}. Status: Verified</p>',
+    textBody:
+      'Hi {{fullName}}, receipt {{receiptNumber}}: ₹{{amountInr}} verified for {{planLabel}} via {{paymentMethod}}. Membership valid from {{startDate}} to {{expiryDate}}.',
   },
   {
     key: 'expiry_7d',
@@ -235,8 +237,17 @@ const DEFAULT_EMAIL_TEMPLATES = [
     name: 'Renewal Confirmation',
     subject: 'Membership Renewed — Rudra Gym',
     htmlBody:
-      '<h2>Renewal Confirmed</h2><p>Hi {{fullName}}, your membership has been extended to {{expiryDate}}.</p>',
-    textBody: 'Hi {{fullName}}, your Rudra Gym membership is renewed until {{expiryDate}}.',
+      '<h2>Renewal Confirmed</h2><p>Hi {{fullName}}, your {{planLabel}} membership is renewed from {{startDate}} until {{expiryDate}}.</p><p>Amount paid: <strong>₹{{amountInr}}</strong> via {{paymentMethod}}. Receipt: <strong>{{receiptNumber}}</strong>.</p>',
+    textBody:
+      'Hi {{fullName}}, your {{planLabel}} membership is renewed from {{startDate}} until {{expiryDate}}. Amount paid: ₹{{amountInr}} via {{paymentMethod}}. Receipt: {{receiptNumber}}.',
+  },
+  {
+    key: 'email_verify',
+    name: 'Email Verification',
+    subject: 'Verify Your Rudra Gym Email',
+    htmlBody:
+      '<h2>Verify your email</h2><p>Hi {{fullName}},</p><p>Confirm your email address (link expires in 24 hours):</p><p><a href="{{verifyUrl}}">{{verifyUrl}}</a></p>',
+    textBody: 'Hi {{fullName}}, verify your email (expires in 24 hours): {{verifyUrl}}',
   },
   {
     key: 'password_reset',
@@ -247,6 +258,51 @@ const DEFAULT_EMAIL_TEMPLATES = [
     textBody: 'Reset your password (expires in 30 min): {{resetUrl}}',
   },
   {
+    key: 'expiry_3d',
+    name: 'Membership Expiry Reminder (3 Days)',
+    subject: 'Your Rudra Gym Membership Expires in 3 Days',
+    htmlBody:
+      '<h2>3-Day Expiry Reminder</h2><p>Hi {{fullName}}, your {{planLabel}} membership expires on {{expiryDate}} (3 days left). Renew online via Razorpay in under a minute.</p>',
+    textBody:
+      'Hi {{fullName}}, your {{planLabel}} membership expires on {{expiryDate}} (3 days left). Renew online via Razorpay.',
+  },
+  {
+    key: 'payment_failed',
+    name: 'Payment Failed',
+    subject: 'Payment Failed — Rudra Gym',
+    htmlBody:
+      '<h2>Payment Failed</h2><p>Hi {{fullName}}, your payment for {{planLabel}} did not go through and no membership was activated. You can retry anytime from your dashboard. If money was debited, your bank/Razorpay will auto-refund it.</p>',
+    textBody:
+      'Hi {{fullName}}, your payment for {{planLabel}} failed; no membership was activated. Retry from your dashboard.',
+  },
+  {
+    key: 'subscription_activated',
+    name: 'Autopay Activated',
+    subject: 'Autopay Set Up — Rudra Gym',
+    htmlBody:
+      '<h2>Autopay Is On</h2><p>Hi {{fullName}}, autopay for your {{planLabel}} membership is set up. Renewals are charged automatically with a receipt each time. Cancel anytime from your dashboard.</p>',
+    textBody:
+      'Hi {{fullName}}, autopay for your {{planLabel}} membership is set up. Renewals will be charged automatically.',
+  },
+  {
+    key: 'subscription_halted',
+    name: 'Autopay Halted',
+    subject: 'Action Needed: Autopay Failed — Rudra Gym',
+    htmlBody:
+      '<h2>Autopay Payment Failed</h2><p>Hi {{fullName}}, we could not charge your payment method for your {{planLabel}} renewal after several retries, so autopay is paused. Please update your payment method or renew manually.</p>',
+    textBody:
+      'Hi {{fullName}}, autopay for your {{planLabel}} renewal failed after retries and is paused. Please renew manually.',
+  },
+  {
+    key: 'subscription_cancelled',
+    name: 'Autopay Cancelled',
+    subject: 'Autopay Cancelled — Rudra Gym',
+    htmlBody:
+      '<h2>Autopay Cancelled</h2><p>Hi {{fullName}}, autopay for your {{planLabel}} membership has been cancelled. Your current paid period stays active until {{expiryDate}}.</p>',
+    textBody:
+      'Hi {{fullName}}, autopay for your {{planLabel}} membership is cancelled. Your paid period remains active until {{expiryDate}}.',
+  },
+  {
     key: 'announcement',
     name: 'Admin Announcement',
     subject: '{{title}} — Rudra Gym',
@@ -255,11 +311,27 @@ const DEFAULT_EMAIL_TEMPLATES = [
   },
 ];
 
+const KNOWN_DEFAULT_ADMIN_PASSWORD = 'ChangeMeImmediately#2026';
+
 async function main() {
+  const isProd = process.env.NODE_ENV === 'production';
   const adminEmail = (process.env.SEED_SUPER_ADMIN_EMAIL || 'admin@rudragym.local').toLowerCase();
-  const adminPhone = process.env.SEED_SUPER_ADMIN_PHONE || '9384722040';
-  const adminPassword = process.env.SEED_SUPER_ADMIN_PASSWORD || 'ChangeMeImmediately#2026';
+  const adminPhone =
+    normalizePhoneForStorage(process.env.SEED_SUPER_ADMIN_PHONE || '9384722040') ??
+    process.env.SEED_SUPER_ADMIN_PHONE!;
+  const adminPassword = process.env.SEED_SUPER_ADMIN_PASSWORD || KNOWN_DEFAULT_ADMIN_PASSWORD;
   const adminName = process.env.SEED_SUPER_ADMIN_NAME || 'Coach Ajay';
+
+  // The default password is published in this repo's guides, so it must
+  // never protect a production super-admin account.
+  if (isProd && (!process.env.SEED_SUPER_ADMIN_PASSWORD || adminPassword === KNOWN_DEFAULT_ADMIN_PASSWORD || adminPassword.length < 12)) {
+    throw new Error(
+      'Refusing to seed production: set SEED_SUPER_ADMIN_PASSWORD to a unique password of at least 12 characters.',
+    );
+  }
+  if (!isProd && adminPassword === KNOWN_DEFAULT_ADMIN_PASSWORD) {
+    console.warn('WARNING: seeding with the published default super-admin password (local dev only).');
+  }
 
   const passwordHash = await bcrypt.hash(adminPassword, 12);
 
@@ -273,6 +345,7 @@ async function main() {
       role: Role.SUPER_ADMIN,
       passwordHash,
       isActive: true,
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -350,6 +423,20 @@ async function main() {
         note: 'Initial default published theme and layout',
         createdById: superAdmin.id,
       },
+    });
+  }
+
+  // Default weekly class schedule (editable by Super Admin); only if empty.
+  if ((await prisma.classSchedule.count()) === 0) {
+    await prisma.classSchedule.createMany({
+      data: [
+        { title: 'Morning Strength Batch', trainerName: 'Coach Ajay', dayOfWeek: 1, startTime: '06:00', endTime: '07:30', displayOrder: 1 },
+        { title: 'Morning Strength Batch', trainerName: 'Coach Ajay', dayOfWeek: 3, startTime: '06:00', endTime: '07:30', displayOrder: 1 },
+        { title: 'Morning Strength Batch', trainerName: 'Coach Ajay', dayOfWeek: 5, startTime: '06:00', endTime: '07:30', displayOrder: 1 },
+        { title: 'Evening Conditioning', trainerName: 'Coach Ajay', dayOfWeek: 2, startTime: '18:00', endTime: '19:30', displayOrder: 2 },
+        { title: 'Evening Conditioning', trainerName: 'Coach Ajay', dayOfWeek: 4, startTime: '18:00', endTime: '19:30', displayOrder: 2 },
+        { title: 'Weekend Open Floor + Form Check', trainerName: 'Coach Ajay', dayOfWeek: 6, startTime: '07:00', endTime: '09:00', displayOrder: 3 },
+      ],
     });
   }
 

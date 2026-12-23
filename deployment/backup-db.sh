@@ -7,7 +7,11 @@ BACKUP_DIR="/var/backups/rudra-gym"
 TIMESTAMP="$(date +%Y-%m-%d_%H-%M-%S)"
 mkdir -p "$BACKUP_DIR"
 
-pg_dump "$DATABASE_URL" | gzip > "$BACKUP_DIR/rudra_gym_${TIMESTAMP}.sql.gz"
+# Prisma DATABASE_URL may carry ?schema=public which pg_dump rejects; strip query string
+PG_URL="${DATABASE_URL%%\?*}"
+umask 077
+pg_dump "$PG_URL" | gzip > "$BACKUP_DIR/rudra_gym_${TIMESTAMP}.sql.gz"
+chmod 600 "$BACKUP_DIR/rudra_gym_${TIMESTAMP}.sql.gz"
 
 # Optional: upload encrypted copy to private S3 bucket
 if [[ -n "${AWS_BACKUP_BUCKET:-}" ]]; then

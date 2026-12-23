@@ -1,5 +1,6 @@
 import { Clock, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { GymHours } from '../components/common/GymHours';
 import { PageHeader } from '../components/common/PageHeader';
 import { useSiteConfig } from '../context/useSiteConfig';
 
@@ -40,11 +41,8 @@ export function AboutPage() {
                   <Clock className="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
                   <span>Gym Hours</span>
                 </div>
-                <p className="mt-2 text-sm text-[var(--color-muted)]">
-                  {config.contact.hours.weekdays}
-                </p>
-                <p className="mt-1 text-xs text-[var(--color-muted)]">
-                  {config.contact.hours.sunday}
+                <p className="tabular-nums mt-2 text-sm text-[var(--color-muted)]">
+                  <GymHours prefix="" />
                 </p>
               </div>
 

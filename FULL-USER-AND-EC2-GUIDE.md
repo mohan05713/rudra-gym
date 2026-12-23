@@ -117,7 +117,7 @@ Keep these lines as-is (or customize them):
 ```env
 SEED_SUPER_ADMIN_EMAIL="admin@rudragym.local"
 SEED_SUPER_ADMIN_PHONE="9384722040"
-SEED_SUPER_ADMIN_PASSWORD="ChangeMeImmediately#2026"
+SEED_SUPER_ADMIN_PASSWORD="<choose-a-unique-strong-password-12+-chars>"
 ```
 Save (`Ctrl + S`) and close Notepad.
 

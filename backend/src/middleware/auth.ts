@@ -22,12 +22,14 @@ declare global {
 interface TokenPayload {
   sub: string;
   role: Role;
+  tv?: number;
 }
 
 export const AUTH_COOKIE_NAME = 'rudra_token';
 
-export function signAuthToken(userId: string, role: Role): string {
-  return jwt.sign({ sub: userId, role }, env.jwtSecret, {
+export function signAuthToken(userId: string, role: Role, tokenVersion = 0): string {
+  return jwt.sign({ sub: userId, role, tv: tokenVersion }, env.jwtSecret, {
+    algorithm: 'HS256',
     expiresIn: env.jwtExpiresIn as jwt.SignOptions['expiresIn'],
   });
 }
@@ -50,12 +52,13 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   }
 
   try {
-    const decoded = jwt.verify(token, env.jwtSecret) as TokenPayload;
+    const decoded = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] }) as TokenPayload;
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
-      select: { id: true, role: true, email: true, fullName: true, isActive: true },
+      select: { id: true, role: true, email: true, fullName: true, isActive: true, tokenVersion: true },
     });
-    if (!user || !user.isActive) {
+    // tokenVersion is bumped on password change/reset so old sessions die.
+    if (!user || !user.isActive || (decoded.tv ?? 0) !== user.tokenVersion) {
       res.status(401).json({ error: 'Session is invalid or account is deactivated.' });
       return;
     }

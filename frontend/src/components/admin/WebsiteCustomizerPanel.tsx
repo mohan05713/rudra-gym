@@ -64,6 +64,8 @@ type BuilderTab =
   | 'motion'
   | 'branding'
   | 'home'
+  | 'offers'
+  | 'policies'
   | 'navFooter'
   | 'aboutContact'
   | 'versions';
@@ -473,6 +475,8 @@ export function WebsiteCustomizerPanel() {
     { id: 'motion', label: 'Animations', icon: Sparkles },
     { id: 'branding', label: 'Logo & Brand', icon: ImageIcon },
     { id: 'home', label: 'Home Line-by-Line', icon: Type },
+    { id: 'offers', label: 'Offers', icon: Sparkles },
+    { id: 'policies', label: 'Policies', icon: Type },
     { id: 'navFooter', label: 'Nav & Footer', icon: LayoutList },
     { id: 'aboutContact', label: 'About & Contact', icon: ImageIcon },
     { id: 'versions', label: 'Versions', icon: History },
@@ -914,7 +918,21 @@ export function WebsiteCustomizerPanel() {
                 </label>
 
                 <div className="border-t border-[var(--color-border)] pt-3">
-                  <p className="mb-2 text-xs font-semibold text-white uppercase">Hero Stat Boxes</p>
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-xs font-semibold text-white uppercase">Hero Stat Boxes</p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((p) => ({
+                          ...p,
+                          hero: { ...p.hero, stats: [...p.hero.stats, { label: 'New Stat', value: '' }] },
+                        }))
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--color-primary)]/20 px-2.5 py-1 text-xs font-semibold text-[var(--color-secondary)]"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add Stat
+                    </button>
+                  </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {draft.hero.stats.map((st, idx) => (
                       <div key={idx} className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-2">
@@ -944,6 +962,18 @@ export function WebsiteCustomizerPanel() {
                           placeholder="Value"
                           className="rounded-lg border border-[var(--color-border)] bg-transparent px-2 py-1 text-xs font-semibold text-white"
                         />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({
+                              ...p,
+                              hero: { ...p.hero, stats: p.hero.stats.filter((_, i) => i !== idx) },
+                            }))
+                          }
+                          className="col-span-2 cursor-pointer justify-self-end text-[11px] text-red-400 hover:underline"
+                        >
+                          Remove stat
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -1074,6 +1104,10 @@ export function WebsiteCustomizerPanel() {
                   <TextField label="Achievements Headline" value={draft.homeCopy.achievementsHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, achievementsHeadline: v } }))} />
                   <LineStyleRow value={draft.lineStyles?.achievementsHeadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), achievementsHeadline: st } }))} />
                 </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <TextField label="Achievements Link Label" value={draft.homeCopy.achievementsLinkLabel} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, achievementsLinkLabel: v } }))} />
+                  <TextField label="Achievements Empty Title" value={draft.homeCopy.achievementsEmptyTitle} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, achievementsEmptyTitle: v } }))} />
+                </div>
                 <TextField label="Achievements Empty Message" multiline value={draft.homeCopy.achievementsEmptyText} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, achievementsEmptyText: v } }))} />
                 <div>
                   <TextField label="Reviews Eyebrow" value={draft.homeCopy.reviewsEyebrow} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, reviewsEyebrow: v } }))} />
@@ -1082,6 +1116,10 @@ export function WebsiteCustomizerPanel() {
                 <div>
                   <TextField label="Reviews Headline" value={draft.homeCopy.reviewsHeadline} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, reviewsHeadline: v } }))} />
                   <LineStyleRow value={draft.lineStyles?.reviewsHeadline} onChange={(st) => setDraft((p) => ({ ...p, lineStyles: { ...(p.lineStyles ?? {}), reviewsHeadline: st } }))} />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <TextField label="Reviews Link Label" value={draft.homeCopy.reviewsLinkLabel} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, reviewsLinkLabel: v } }))} />
+                  <TextField label="Reviews Empty Title" value={draft.homeCopy.reviewsEmptyTitle} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, reviewsEmptyTitle: v } }))} />
                 </div>
                 <TextField label="Reviews Empty Message" multiline value={draft.homeCopy.reviewsEmptyText} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, reviewsEmptyText: v } }))} />
               </div>
@@ -1105,6 +1143,175 @@ export function WebsiteCustomizerPanel() {
                   <TextField label="Register Button Text" value={draft.homeCopy.ctaRegisterLabel} onChange={(v) => setDraft((p) => ({ ...p, homeCopy: { ...p.homeCopy, ctaRegisterLabel: v } }))} />
                 </div>
               </div>
+            </div>
+          )}
+
+          {activeTab === 'offers' && (
+            <div className="space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-xl font-bold uppercase">Offers &amp; Promotions</h3>
+                  <p className="mt-1 text-xs text-[var(--color-muted)]">
+                    Shown on the Plans page while active and inside the valid dates. Expired or
+                    hidden offers disappear automatically. Publish to make changes live.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft((p) => ({
+                      ...p,
+                      offers: [
+                        ...(p.offers ?? []),
+                        {
+                          id: `offer-${Date.now()}`,
+                          title: 'New Offer',
+                          description: '',
+                          badge: '',
+                          ctaLabel: 'Claim Offer',
+                          ctaPath: '/register',
+                          active: true,
+                          validFrom: '',
+                          validUntil: '',
+                          displayOrder: (p.offers?.length ?? 0) + 1,
+                        },
+                      ],
+                    }))
+                  }
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--color-primary)]/20 px-2.5 py-1 text-xs font-semibold text-[var(--color-secondary)]"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Offer
+                </button>
+              </div>
+              {(draft.offers ?? []).length === 0 && (
+                <p className="text-xs text-[var(--color-muted)]">
+                  No offers yet. Add one — for example a festival discount or a free personal-training
+                  session with annual plans.
+                </p>
+              )}
+              {(draft.offers ?? []).map((offer, idx) => {
+                const update = (patch: Partial<typeof offer>) =>
+                  setDraft((p) => {
+                    const next = [...(p.offers ?? [])];
+                    next[idx] = { ...next[idx], ...patch };
+                    return { ...p, offers: next };
+                  });
+                return (
+                  <div key={offer.id} className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[var(--color-secondary)] uppercase">
+                        Offer #{idx + 1}
+                      </span>
+                      <div className="flex items-center gap-3">
+                        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-white">
+                          <input
+                            type="checkbox"
+                            checked={offer.active}
+                            onChange={(e) => update({ active: e.target.checked })}
+                            className="accent-[var(--color-primary)]"
+                          />
+                          Active
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({
+                              ...p,
+                              offers: (p.offers ?? []).filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="cursor-pointer text-red-400"
+                          aria-label="Remove offer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <TextField label="Offer Title" value={offer.title} onChange={(v) => update({ title: v })} />
+                      <TextField label="Badge (e.g. 20% OFF)" value={offer.badge} onChange={(v) => update({ badge: v })} />
+                    </div>
+                    <TextField label="Description" multiline value={offer.description} onChange={(v) => update({ description: v })} />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <TextField label="Button Label" value={offer.ctaLabel} onChange={(v) => update({ ctaLabel: v })} />
+                      <TextField label="Button Link (e.g. /register or https://…)" value={offer.ctaPath} onChange={(v) => update({ ctaPath: v })} />
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--color-muted)] uppercase">
+                          Valid From (optional)
+                        </label>
+                        <input
+                          type="date"
+                          value={offer.validFrom}
+                          onChange={(e) => update({ validFrom: e.target.value })}
+                          className="mt-1 min-h-10 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-sm text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--color-muted)] uppercase">
+                          Valid Until (optional)
+                        </label>
+                        <input
+                          type="date"
+                          value={offer.validUntil}
+                          onChange={(e) => update({ validUntil: e.target.value })}
+                          className="mt-1 min-h-10 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-sm text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {activeTab === 'policies' && (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+                <h3 className="font-display text-xl font-bold uppercase">
+                  Terms, Privacy &amp; Refund Policies
+                </h3>
+                <p className="mt-1 text-xs text-[var(--color-muted)]">
+                  Published at /terms, /privacy and /refund and linked from the footer and the
+                  registration form. Plain text only — leave a blank line between paragraphs.
+                  Review the starter text against the gym&apos;s actual rules, then Publish Live.
+                </p>
+              </div>
+              {(
+                [
+                  ['terms', 'Terms & Conditions (/terms)'],
+                  ['privacy', 'Privacy Policy (/privacy)'],
+                  ['refund', 'Refund & Cancellation (/refund)'],
+                ] as const
+              ).map(([kind, label]) => (
+                <div
+                  key={kind}
+                  className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5"
+                >
+                  <h4 className="font-display text-lg font-bold uppercase">{label}</h4>
+                  <TextField
+                    label="Page Title"
+                    value={draft.policies[kind].title}
+                    onChange={(v) =>
+                      setDraft((p) => ({
+                        ...p,
+                        policies: { ...p.policies, [kind]: { ...p.policies[kind], title: v } },
+                      }))
+                    }
+                  />
+                  <TextField
+                    label="Policy Text"
+                    multiline
+                    rows={10}
+                    value={draft.policies[kind].body}
+                    onChange={(v) =>
+                      setDraft((p) => ({
+                        ...p,
+                        policies: { ...p.policies, [kind]: { ...p.policies[kind], body: v } },
+                      }))
+                    }
+                  />
+                </div>
+              ))}
             </div>
           )}
 
@@ -1159,6 +1366,7 @@ export function WebsiteCustomizerPanel() {
                   <TextField label="Instagram URL" value={draft.socialLinks.instagram ?? ''} onChange={(v) => setDraft((p) => ({ ...p, socialLinks: { ...p.socialLinks, instagram: v } }))} />
                   <TextField label="YouTube URL" value={draft.socialLinks.youtube ?? ''} onChange={(v) => setDraft((p) => ({ ...p, socialLinks: { ...p.socialLinks, youtube: v } }))} />
                   <TextField label="Facebook URL" value={draft.socialLinks.facebook ?? ''} onChange={(v) => setDraft((p) => ({ ...p, socialLinks: { ...p.socialLinks, facebook: v } }))} />
+                  <TextField label="X (Twitter) URL" value={draft.socialLinks.twitter ?? ''} onChange={(v) => setDraft((p) => ({ ...p, socialLinks: { ...p.socialLinks, twitter: v } }))} />
                 </div>
               </div>
             </div>
@@ -1189,14 +1397,20 @@ export function WebsiteCustomizerPanel() {
                 <h3 className="font-display text-xl font-bold uppercase">Contact, Timings &amp; WhatsApp</h3>
                 <TextField label="Full Gym Address" multiline value={draft.contact.address} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, address: v } }))} />
                 <div className="grid gap-3 sm:grid-cols-2">
+                  <TextField label="City / Area" value={draft.contact.city} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, city: v } }))} />
+                  <TextField label="Gym Email (shown in footer & contact)" value={draft.contact.email ?? ''} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, email: v } }))} />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
                   <TextField label="Primary Phone" value={draft.contact.phones[0] ?? ''} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, phones: [v, p.contact.phones[1] ?? ''] } }))} />
                   <TextField label="Secondary Phone" value={draft.contact.phones[1] ?? ''} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, phones: [p.contact.phones[0] ?? '', v] } }))} />
                   <TextField label="Head Coach Name" value={draft.contact.coachName} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, coachName: v } }))} />
                   <TextField label="WhatsApp Number (91...)" value={draft.contact.whatsappNumber} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, whatsappNumber: v } }))} />
                   <TextField label="WhatsApp Button Label" value={draft.contact.whatsappLabel} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, whatsappLabel: v } }))} />
                   <TextField label="Google Maps URL" value={draft.contact.mapsQueryUrl} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, mapsQueryUrl: v } }))} />
-                  <TextField label="Weekday Hours" value={draft.contact.hours.weekdays} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, hours: { ...p.contact.hours, weekdays: v } } }))} />
+                  <TextField label="Weekday Hours (e.g. Mon – Fri: 5:30 AM – 9:30 PM)" value={draft.contact.hours.weekdays} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, hours: { ...p.contact.hours, weekdays: v } } }))} />
+                  <TextField label="Saturday Hours (optional)" value={draft.contact.hours.saturday ?? ''} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, hours: { ...p.contact.hours, saturday: v } } }))} />
                   <TextField label="Sunday Hours" value={draft.contact.hours.sunday} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, hours: { ...p.contact.hours, sunday: v } } }))} />
+                  <TextField label="Hours Note (optional, e.g. Closed on public holidays)" value={draft.contact.hours.note ?? ''} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, hours: { ...p.contact.hours, note: v } } }))} />
                 </div>
                 <TextField label="WhatsApp Prefilled Message" multiline value={draft.contact.whatsappPrefill} onChange={(v) => setDraft((p) => ({ ...p, contact: { ...p.contact, whatsappPrefill: v } }))} />
               </div>

@@ -62,6 +62,7 @@ export interface TrainerProfile {
   imageUrl: string;
   isHeadCoach?: boolean;
   active?: boolean;
+  displayOrder?: number;
 }
 
 export interface CoachAchievement {
@@ -124,6 +125,33 @@ export interface HomeLineStyles {
   ctaSubtext?: LineTextStyle;
 }
 
+export interface GymOffer {
+  id: string;
+  title: string;
+  description: string;
+  badge: string;
+  ctaLabel: string;
+  ctaPath: string;
+  active: boolean;
+  /** YYYY-MM-DD, empty = no start bound. */
+  validFrom: string;
+  /** YYYY-MM-DD, empty = no end bound. */
+  validUntil: string;
+  displayOrder: number;
+}
+
+export interface PolicyDoc {
+  title: string;
+  /** Plain text; blank lines separate paragraphs. Never rendered as HTML. */
+  body: string;
+}
+
+export interface SitePolicies {
+  terms: PolicyDoc;
+  privacy: PolicyDoc;
+  refund: PolicyDoc;
+}
+
 export interface SiteConfig {
   brandName: string;
   tagline: string;
@@ -139,6 +167,7 @@ export interface SiteConfig {
   contact: {
     address: string;
     city: string;
+    email: string;
     phones: string[];
     whatsappNumber: string;
     whatsappLabel: string;
@@ -146,7 +175,9 @@ export interface SiteConfig {
     coachName: string;
     hours: {
       weekdays: string;
+      saturday?: string;
       sunday: string;
+      note?: string;
     };
     mapsQueryUrl: string;
   };
@@ -154,6 +185,7 @@ export interface SiteConfig {
     instagram?: string;
     youtube?: string;
     facebook?: string;
+    twitter?: string;
   };
   navigation: NavItem[];
   hero: {
@@ -218,5 +250,7 @@ export interface SiteConfig {
   trainers: TrainerProfile[];
   achievements: CoachAchievement[];
   reviews: MemberReview[];
+  offers: GymOffer[];
+  policies: SitePolicies;
   footerNote: string;
 }

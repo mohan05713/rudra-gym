@@ -1,8 +1,10 @@
 import { Dialog } from '@base-ui/react/dialog';
 import {
+  Apple,
   BarChart3,
   Bell,
   CalendarCheck,
+  CalendarDays,
   CreditCard,
   FileHeart,
   Home,
@@ -37,6 +39,8 @@ import {
   YAxis,
 } from 'recharts';
 import { toast } from 'sonner';
+import { MemberPlansAdminPanel } from '../components/admin/MemberPlansAdminPanel';
+import { ScheduleAdminPanel } from '../components/admin/ScheduleAdminPanel';
 import { WebsiteCustomizerPanel } from '../components/admin/WebsiteCustomizerPanel';
 import { useAuth } from '../context/useAuth';
 import { useSiteConfig } from '../context/useSiteConfig';
@@ -56,6 +60,8 @@ type AdminTab =
   | 'trainers'
   | 'payments'
   | 'attendance'
+  | 'memberPlans'
+  | 'schedule'
   | 'finance'
   | 'achievements'
   | 'reviews'
@@ -149,6 +155,8 @@ interface InquiryRow {
   phone: string;
   email: string | null;
   message: string;
+  type?: 'CONTACT' | 'FREE_TRIAL';
+  preferredDate?: string | null;
   createdAt: string;
 }
 
@@ -171,6 +179,11 @@ export function AdminDashboard() {
 
   const [members, setMembers] = useState<AdminMemberRow[]>([]);
   const [memberSearch, setMemberSearch] = useState('');
+  const [debouncedMemberSearch, setDebouncedMemberSearch] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedMemberSearch(memberSearch), 300);
+    return () => window.clearTimeout(timer);
+  }, [memberSearch]);
   const [plans, setPlans] = useState<MembershipPlan[]>([]);
   const [trainers, setTrainers] = useState<TrainerProfile[]>([]);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
@@ -220,6 +233,7 @@ export function AdminDashboard() {
   const [tImage, setTImage] = useState('/images/coach-training.jpg');
   const [tHead, setTHead] = useState(false);
   const [tActive, setTActive] = useState(true);
+  const [tOrder, setTOrder] = useState('1');
 
   // Manual Payment Form
   const [mpUserId, setMpUserId] = useState('');
@@ -289,7 +303,7 @@ export function AdminDashboard() {
         } else if (target === 'members') {
           const scopeQuery = isSuperAdmin ? '&scope=all' : '';
           const res = await apiRequest<{ members: AdminMemberRow[] }>(
-            `/admin/members?search=${encodeURIComponent(memberSearch)}${scopeQuery}`,
+            `/admin/members?search=${encodeURIComponent(debouncedMemberSearch)}${scopeQuery}`,
           );
           setMembers(res.members);
         } else if (target === 'plans' && isManagerOrAbove) {
@@ -346,7 +360,7 @@ export function AdminDashboard() {
         toast.error(err instanceof Error ? err.message : 'Failed to load section.');
       }
     },
-    [attendanceDate, financeYear, isManagerOrAbove, isSuperAdmin, loadOverview, memberSearch],
+    [attendanceDate, debouncedMemberSearch, financeYear, isManagerOrAbove, isSuperAdmin, loadOverview],
   );
 
   useEffect(() => {
@@ -499,6 +513,7 @@ export function AdminDashboard() {
     setTImage('/images/coach-training.jpg');
     setTHead(false);
     setTActive(true);
+    setTOrder(String(trainers.length + 1));
     setTrainerModalOpen(true);
   };
 
@@ -511,6 +526,7 @@ export function AdminDashboard() {
     setTImage(t.imageUrl);
     setTHead(Boolean(t.isHeadCoach));
     setTActive(t.active !== false);
+    setTOrder(String(t.displayOrder ?? 1));
     setTrainerModalOpen(true);
   };
 
@@ -524,6 +540,7 @@ export function AdminDashboard() {
       imageUrl: tImage.trim(),
       isHeadCoach: tHead,
       active: tActive,
+      displayOrder: Number(tOrder) || 0,
     };
     try {
       if (editingTrainerId) {
@@ -767,6 +784,8 @@ export function AdminDashboard() {
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, visible: true },
     { id: 'members', label: isSuperAdmin ? 'Users & Members' : 'Members', icon: Users, visible: true },
     { id: 'attendance', label: 'Attendance', icon: CalendarCheck, visible: true },
+    { id: 'memberPlans', label: 'Workout & Diet', icon: Apple, visible: true },
+    { id: 'schedule', label: 'Class Schedule', icon: CalendarDays, visible: true },
     { id: 'trainers', label: 'Trainers', icon: UserCog, visible: true },
     { id: 'plans', label: 'Plans & Fees', icon: CreditCard, visible: isManagerOrAbove },
     { id: 'payments', label: 'Payments', icon: BarChart3, visible: isManagerOrAbove },
@@ -1057,6 +1076,7 @@ export function AdminDashboard() {
                           <button
                             type="button"
                             onClick={async () => {
+                              if (!window.confirm('Delete this member account? This cannot be undone.')) return;
                               await apiRequest(`/admin/members/${m.id}`, { method: 'DELETE' });
                               toast.success('User deleted.');
                               void loadTab('members');
@@ -1104,7 +1124,8 @@ export function AdminDashboard() {
                                 <button
                                   type="button"
                                   onClick={async () => {
-                                    await apiRequest(`/admin/members/${m.id}`, { method: 'DELETE' });
+                                    if (!window.confirm('Delete this member account? This cannot be undone.')) return;
+                              await apiRequest(`/admin/members/${m.id}`, { method: 'DELETE' });
                                     toast.success('User deleted.');
                                     void loadTab('members');
                                   }}
@@ -1173,13 +1194,41 @@ export function AdminDashboard() {
                       </ul>
                     </div>
                     {isSuperAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => openEditPlan(plan)}
-                        className="btn-press mt-4 inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-3 py-2 text-xs font-bold text-[var(--color-on-primary)]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" /> Edit Fee &amp; Details
-                      </button>
+                      <div className="mt-4 space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditPlan(plan)}
+                          className="btn-press inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-3 py-2 text-xs font-bold text-[var(--color-on-primary)]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" /> Edit Fee &amp; Details
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (
+                              !window.confirm(
+                                `Delete the ${plan.label} plan? If members have paid for it, it will be hidden instead so receipts stay valid.`,
+                              )
+                            )
+                              return;
+                            try {
+                              const res = await apiRequest<{ message: string }>(
+                                `/admin/plans/${plan.id}`,
+                                { method: 'DELETE' },
+                              );
+                              toast.success(res.message);
+                              void loadTab('plans');
+                            } catch (err) {
+                              toast.error(
+                                err instanceof Error ? err.message : 'Could not delete plan.',
+                              );
+                            }
+                          }}
+                          className="btn-press inline-flex min-h-10 w-full cursor-pointer items-center justify-center rounded-xl border border-red-500/40 px-3 py-2 text-xs font-semibold text-red-300"
+                        >
+                          Delete / Hide Plan
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -1230,7 +1279,8 @@ export function AdminDashboard() {
                         <button
                           type="button"
                           onClick={async () => {
-                            await apiRequest(`/admin/trainers/${t.id}`, { method: 'DELETE' });
+                            if (!window.confirm('Delete this trainer profile? This cannot be undone.')) return;
+                              await apiRequest(`/admin/trainers/${t.id}`, { method: 'DELETE' });
                             toast.success('Trainer deleted.');
                             void loadTab('trainers');
                           }}
@@ -1245,6 +1295,10 @@ export function AdminDashboard() {
               </div>
             </div>
           )}
+
+          {tab === 'memberPlans' && <MemberPlansAdminPanel />}
+
+          {tab === 'schedule' && <ScheduleAdminPanel canEdit={isManagerOrAbove} />}
 
           {tab === 'finance' && isManagerOrAbove && (
             <div className="space-y-6">
@@ -1441,7 +1495,8 @@ export function AdminDashboard() {
                             <button
                               type="button"
                               onClick={async () => {
-                                await apiRequest(`/admin/expenses/${exp.id}`, { method: 'DELETE' });
+                                if (!window.confirm('Delete this expense entry? This cannot be undone.')) return;
+                              await apiRequest(`/admin/expenses/${exp.id}`, { method: 'DELETE' });
                                 toast.success('Expense deleted.');
                                 void loadTab('finance');
                               }}
@@ -1649,7 +1704,8 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await apiRequest(`/admin/achievements/${a.id}`, { method: 'DELETE' });
+                          if (!window.confirm('Delete this achievement? This cannot be undone.')) return;
+                              await apiRequest(`/admin/achievements/${a.id}`, { method: 'DELETE' });
                           void loadTab('achievements');
                         }}
                         className="cursor-pointer rounded-lg border border-red-500/40 px-3 py-1 text-xs text-red-300"
@@ -1679,7 +1735,8 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await apiRequest(`/admin/reviews/${rev.id}`, { method: 'DELETE' });
+                          if (!window.confirm('Delete this review? This cannot be undone.')) return;
+                              await apiRequest(`/admin/reviews/${rev.id}`, { method: 'DELETE' });
                           void loadTab('reviews');
                         }}
                         className="cursor-pointer rounded-lg border border-red-500/40 px-3 py-1 text-xs text-red-300"
@@ -1703,10 +1760,22 @@ export function AdminDashboard() {
                 inquiries.map((inq) => (
                   <div key={inq.id} className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-white">{inq.name} • {inq.phone}</span>
+                      <span className="flex flex-wrap items-center gap-2 font-bold text-white">
+                        {inq.name} • {inq.phone}
+                        {inq.type === 'FREE_TRIAL' && (
+                          <span className="rounded-full bg-[var(--color-primary)]/20 px-2 py-0.5 text-[11px] font-bold text-[var(--color-secondary)] uppercase">
+                            Free trial
+                          </span>
+                        )}
+                      </span>
                       <span className="tabular-nums text-[var(--color-muted)]">{inq.createdAt.slice(0, 10)}</span>
                     </div>
                     {inq.email && <p className="text-xs text-[var(--color-secondary)]">{inq.email}</p>}
+                    {inq.preferredDate && (
+                      <p className="tabular-nums text-xs text-[var(--color-muted)]">
+                        Preferred date: {inq.preferredDate.slice(0, 10)}
+                      </p>
+                    )}
                     <p className="mt-2 text-sm text-slate-300">{inq.message}</p>
                   </div>
                 ))
@@ -1945,7 +2014,11 @@ export function AdminDashboard() {
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => handleUploadAsset(e, 'trainers', setTImage)} />
                 </label>
               </div>
-              <div className="flex gap-5 text-xs text-white">
+              <div className="flex flex-wrap items-center gap-5 text-xs text-white">
+                <label className="flex items-center gap-2">
+                  Display order
+                  <input type="number" min="0" value={tOrder} onChange={(e) => setTOrder(e.target.value)} className="tabular-nums min-h-9 w-20 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-sm text-white" />
+                </label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={tHead} onChange={(e) => setTHead(e.target.checked)} className="accent-[var(--color-primary)]" /> Head Coach</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={tActive} onChange={(e) => setTActive(e.target.checked)} className="accent-[var(--color-primary)]" /> Active</label>
               </div>
